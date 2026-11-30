@@ -18,7 +18,7 @@ import { RuntimeCommandServer, type RuntimeCommandRequest } from './runtime/comm
 import { createIrRemoteRequirements } from './media/irRemoteCommands.js';
 import { HejhomeSceneSwitch, cachedScene, sceneUuidSeed, type SceneContext } from './scenes.js';
 import { getDeviceCapability } from './devices/capabilities.js';
-import { COVERING_FIELDS, readCoveringState } from './devices/windowCovering.js';
+import { COVERING_FIELDS, coveringDirectionEndpoint, readCoveringState } from './devices/windowCovering.js';
 import { isMomentaryPowerDevice } from './devices/power.js';
 import { encodePurifierControl, decodePurifierSettings, type AirPurifierMode } from './devices/purifier.js';
 import { encodeHvacControl, decodeHvacSettings, type HvacCommand } from './devices/hvac.js';
@@ -42,7 +42,9 @@ interface DiscoveryPatch {
 
 interface CoveringRestState {
   values: Partial<ReturnType<typeof readCoveringState>>;
-  firstRepeatedAt: Map<(typeof COVERING_FIELDS)[number], number>;
+  pendingRepeats: Map<(typeof COVERING_FIELDS)[number], { value: number | string; receivedAt: number }>;
+  reportedStopEndpoint: 0 | 100 | undefined;
+  confirmedStopEndpoint: 0 | 100 | undefined;
 }
 
 interface ScopedDeviceInventory {
@@ -231,7 +233,7 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
         const isCovering = getDeviceCapability(current.deviceType)?.serviceKind === 'window-covering';
         if (isCovering && committed.percentControl !== undefined) {
           this.discoveryCoveringAcks?.add(id);
-          this.coveringRestStates.get(id)?.firstRepeatedAt.delete('percentControl');
+          this.coveringRestStates.get(id)?.pendingRepeats.delete('percentControl');
         }
         this.applyDevice(settled.device, origin);
         if (origin === 'matter' && (settled.conflicted || isCovering)) {
@@ -1133,11 +1135,11 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
     }
     // A report invalidates a pending REST comparison even during same-account
     // re-verification, when it may expire before it can be published.
-    const firstRepeatedAt = this.coveringRestStates.get(devicePatch.id)?.firstRepeatedAt;
-    if (firstRepeatedAt && devicePatch.deviceState) {
+    const pendingRepeats = this.coveringRestStates.get(devicePatch.id)?.pendingRepeats;
+    if (pendingRepeats && devicePatch.deviceState) {
       for (const field of COVERING_FIELDS) {
         if (Object.hasOwn(devicePatch.deviceState, field)) {
-          firstRepeatedAt.delete(field);
+          pendingRepeats.delete(field);
         }
       }
     }
@@ -1203,8 +1205,19 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
     const previousRest = this.coveringRestStates.get(device.id);
     const previousValues = previousRest?.values ?? {};
     const nextValues = { ...previousValues };
-    const firstRepeatedAt = previousRest?.firstRepeatedAt ?? new Map<(typeof COVERING_FIELDS)[number], number>();
+    const pendingRepeats: CoveringRestState['pendingRepeats'] = previousRest?.pendingRepeats ?? new Map();
+    let confirmedStopEndpoint = previousRest?.confirmedStopEndpoint;
     const rest = readCoveringState(device.deviceState);
+    const endpoint = coveringDirectionEndpoint(device.deviceState);
+    const restEndpoint = (rest.percentState === 0 || rest.percentState === 100)
+      && rest.percentState === rest.percentControl && (rest.workState === 'stop' || rest.percentState === endpoint)
+      ? rest.percentState : undefined;
+    // An endpoint seen on the wire can repeat even if MQTT won the position
+    // merge in that earlier pass. Keep this separate from a published stop.
+    const priorRestEndpoint = previousRest?.reportedStopEndpoint;
+    const sameRestPositions = (rest.percentState ?? priorRestEndpoint) === priorRestEndpoint
+      && (rest.percentControl ?? priorRestEndpoint) === priorRestEndpoint;
+    const reportedStopEndpoint = restEndpoint ?? (sameRestPositions ? priorRestEndpoint : undefined);
     // A baseline belongs to a device discovered under this account, even across credential renewal.
     const current = readCoveringState(previousRest ? this.devices.get(device.id)?.deviceState : undefined);
     const recentReport = readCoveringState(recent);
@@ -1215,27 +1228,41 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
     delete merged.work_state;
     delete observation.work_state;
     for (const field of COVERING_FIELDS) {
-      const restValue = rest[field];
+      // Reconcile position and target first so an older REST endpoint cannot
+      // override newer evidence that points away from that endpoint.
+      const completeEndpointReport = field === 'workState' && restEndpoint !== undefined;
+      const endpointConfirmed = completeEndpointReport
+        && merged.percentState === restEndpoint && merged.percentControl === restEndpoint;
+      // A target write alone does not move the curtain away from a confirmed stop.
+      const keepEndpointStop = field === 'workState' && endpoint !== undefined && endpoint === confirmedStopEndpoint
+        && current.workState === 'stop' && merged.percentState === endpoint && (rest.percentState ?? endpoint) === endpoint;
+      const reportedValue = rest[field];
+      const restValue = endpointConfirmed || keepEndpointStop ? 'stop' : reportedValue;
       const report = inFlightReport[field] ?? recentReport[field];
       const live = verifyingDevice || report === current[field] ? report : undefined;
       const acknowledgedTarget = field === 'percentControl' && acknowledgedDuringDiscovery ? current.percentControl : undefined;
       const protectedValue = acknowledgedTarget ?? live;
-      const changed = restValue !== undefined && restValue !== previousValues[field];
-      // Position and target are reconciled first. A newly reported arrival with
-      // an explicit stop can confirm a repeated movement value in this snapshot.
+      const explicitMotionAfterEndpointStop = field === 'workState' && endpoint === undefined
+        && confirmedStopEndpoint !== undefined && current.workState === 'stop'
+        && (rest.workState === 'open' || rest.workState === 'close');
+      const changed = reportedValue !== undefined && (reportedValue !== previousValues[field] || explicitMotionAfterEndpointStop);
+      // New measured progress can confirm arrival. Repeated endpoints must
+      // still pass the same confirmation as other conflicting REST readings.
       const arrived = field === 'workState' && restValue === 'stop' && rest.percentState !== undefined
         && rest.percentState !== previousValues.percentState && rest.percentState === rest.percentControl
-        && rest.percentState === merged.percentState && rest.percentControl === merged.percentControl;
+        && rest.percentState === merged.percentState && rest.percentControl === merged.percentControl
+        && (!completeEndpointReport || restEndpoint !== priorRestEndpoint);
       const conflictingRepeat = protectedValue === undefined && restValue !== undefined && !changed && !arrived
         && current[field] !== undefined && restValue !== current[field];
-      const firstRepeat = firstRepeatedAt.get(field);
-      const confirmed = firstRepeat !== undefined && startedAt - firstRepeat >= COVERING_REST_CONFIRMATION_MS;
+      const firstRepeat = pendingRepeats.get(field);
+      const sameRepeat = firstRepeat !== undefined && firstRepeat.value === restValue;
+      const confirmed = sameRepeat && startedAt - firstRepeat.receivedAt >= COVERING_REST_CONFIRMATION_MS;
       if (conflictingRepeat && !confirmed) {
-        if (firstRepeat === undefined || receivedAt < firstRepeat) {
-          firstRepeatedAt.set(field, receivedAt);
+        if (!sameRepeat || receivedAt < firstRepeat.receivedAt) {
+          pendingRepeats.set(field, { value: restValue, receivedAt });
         }
       } else if (restValue !== undefined || protectedValue !== undefined) {
-        firstRepeatedAt.delete(field);
+        pendingRepeats.delete(field);
       }
       // Confirm conflicting repeats with a later request. They still carry no
       // evidence of a new device observation for an in-progress target write.
@@ -1245,15 +1272,20 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
       if (value !== undefined) {
         Object.assign(merged, { [field]: value });
       }
-      // A REST value rejected during an overlap can still be adopted on a later pass.
-      if (restValue !== undefined && (protectedValue === undefined || protectedValue === restValue)) {
-        Object.assign(nextValues, { [field]: restValue });
+      if (field === 'workState') {
+        const stopEndpoint = endpointConfirmed ? restEndpoint : confirmedStopEndpoint;
+        confirmedStopEndpoint = value === 'stop' && merged.percentState === stopEndpoint ? stopEndpoint : undefined;
+      }
+      // Remember the raw direction of a complete endpoint report even if live
+      // movement won this pass. The same report later is still a repeat.
+      if (reportedValue !== undefined && (completeEndpointReport || protectedValue === undefined || protectedValue === restValue)) {
+        Object.assign(nextValues, { [field]: reportedValue });
       }
       if (changed && protectedValue === undefined && restValue !== current[field]) {
         Object.assign(observation, { [field]: restValue });
       }
     }
-    this.coveringRestStates.set(device.id, { values: nextValues, firstRepeatedAt });
+    this.coveringRestStates.set(device.id, { values: nextValues, pendingRepeats, reportedStopEndpoint, confirmedStopEndpoint });
     return observation;
   }
 
