@@ -731,6 +731,213 @@ test('a REST snapshot confirming arrival at the curtain target also applies its 
   expect(await read()).toEqual([80, 80, PositionState.STOPPED]);
 });
 
+test.each([
+  { endpoint: 100, direction: { workState: 'open' }, cachedDirection: 'close', cachedMovement: 0 },
+  { endpoint: 0, direction: { work_state: 'close' }, cachedDirection: 'open', cachedMovement: 1 },
+])('curtain startup stops a REST direction at its confirmed $endpoint% endpoint', async ({ endpoint, direction, cachedDirection, cachedMovement }) => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: endpoint, percentControl: endpoint, ...direction } };
+  mocks.devices = [curtain];
+  const cached = { ...curtain, deviceState: { percentState: 20, percentControl: 20, workState: cachedDirection } };
+  const { platform, internal } = await fixture(undefined, { mode: 'all' }, undefined, { cachedDevices: [cached], deferLaunch: true });
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const { CurrentPosition, TargetPosition, PositionState } = platform.Characteristic;
+  const movement = service.getCharacteristic(PositionState);
+  expect(movement.value).toBe(cachedMovement);
+  await internal.initialize();
+  expect(await service.getCharacteristic(CurrentPosition).handleGetRequest()).toBe(endpoint);
+  expect(await service.getCharacteristic(TargetPosition).handleGetRequest()).toBe(endpoint);
+  expect(await movement.handleGetRequest()).toBe(PositionState.STOPPED);
+
+  mocks.devices = [{ ...curtain, deviceState: { ...direction } }];
+  vi.useFakeTimers();
+  const now = Date.now();
+  for (const elapsed of [300000, 600000]) {
+    vi.setSystemTime(now + elapsed);
+    await internal.discoverDevices();
+    expect(await movement.handleGetRequest()).toBe(PositionState.STOPPED);
+  }
+
+  const newTarget = endpoint === 100 ? 80 : 20;
+  await platform.controlDevice(curtain.id, { percentControl: newTarget }, 'hap');
+  await internal.discoverDevices();
+  expect(await service.getCharacteristic(TargetPosition).handleGetRequest()).toBe(newTarget);
+  expect(await movement.handleGetRequest()).toBe(PositionState.STOPPED);
+
+  mocks.devices = [{ ...curtain, deviceState: { percentControl: newTarget, ...direction } }];
+  for (const elapsed of [605000, 610000]) {
+    vi.setSystemTime(now + elapsed);
+    await internal.discoverDevices();
+    expect(await movement.handleGetRequest()).toBe(PositionState.STOPPED);
+  }
+
+  mocks.devices = [{ ...curtain, deviceState: { workState: endpoint === 100 ? 'opening' : 'closing' } }];
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(endpoint === 100 ? PositionState.INCREASING : PositionState.DECREASING);
+});
+
+test.each([
+  [{ percentState: 35, percentControl: 80, workState: 'open' }, 1],
+  [{ percentState: 100, percentControl: 100, workState: 'opening' }, 1],
+  [{ percentState: 0, percentControl: 0, workState: 'closing' }, 0],
+  [{ percentState: 100, percentControl: 100, workState: 'close' }, 0],
+  [{ percentState: 100, workState: 'open' }, 1],
+  [{ percentControl: 100, workState: 'open' }, 1],
+] as const)('curtain REST without a matching direction and both endpoint positions keeps movement (%o)', async (deviceState, movement) => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true, deviceState };
+  mocks.devices = [curtain];
+  const { platform } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  expect(await service.getCharacteristic(platform.Characteristic.PositionState).handleGetRequest()).toBe(movement);
+  if (!Object.hasOwn(deviceState, 'percentState')) {
+    await expect(service.getCharacteristic(platform.Characteristic.CurrentPosition).handleGetRequest()).rejects.toBe(-70402);
+  }
+});
+
+test.each([
+  { report: { workState: 'close' }, expected: [100, 100, 0] },
+  { report: { percentState: 80 }, expected: [80, 100, 1] },
+  { report: { percentControl: 80 }, expected: [100, 80, 1] },
+  { report: { percentState: 80, workState: 'close' }, expected: [80, 100, 0] },
+] as const)('curtain startup prefers overlapping MQTT observations to REST endpoint evidence (%o)', async ({ report, expected }) => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: 100, percentControl: 100, workState: 'open' } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture(undefined, { mode: 'all' }, undefined, { deferLaunch: true });
+  let release!: (families: typeof mocks.families) => void;
+  mocks.familyGate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const launch = internal.initialize();
+  try {
+    await vi.waitFor(() => expect(mocks.clients[0]?.getFamilies).toHaveBeenCalled());
+    mocks.realtime[0]!.events.onDeviceUpdate({ id: curtain.id, deviceState: report });
+  } finally {
+    mocks.familyGate = undefined;
+    release(mocks.families);
+    await launch;
+  }
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const { CurrentPosition, TargetPosition, PositionState } = platform.Characteristic;
+  const read = () => Promise.all([CurrentPosition, TargetPosition, PositionState].map((characteristic) =>
+    service.getCharacteristic(characteristic).handleGetRequest()));
+  expect(await read()).toEqual(expected);
+  vi.useFakeTimers();
+  const now = Date.now();
+  vi.setSystemTime(now + 300000);
+  await internal.discoverDevices();
+  expect(await read()).toEqual([100, 100, expected[2]]);
+  vi.setSystemTime(now + 305000);
+  await internal.discoverDevices();
+  expect(await read()).toEqual([100, 100, PositionState.STOPPED]);
+});
+
+test.each([
+  { endpoint: 100, direction: 'open', mqttDirection: 'close', moving: 0 },
+  { endpoint: 0, direction: 'close', mqttDirection: 'open', moving: 1 },
+])('a repeated complete curtain endpoint needs confirmation after MQTT movement at $endpoint%', async ({ endpoint, direction, mqttDirection, moving }) => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: endpoint, percentControl: endpoint, workState: direction } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const movement = service.getCharacteristic(platform.Characteristic.PositionState);
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+  mocks.realtime[0]!.events.onDeviceUpdate({ id: curtain.id, deviceState: { workState: mqttDirection } });
+  vi.useFakeTimers();
+  const now = Date.now();
+  for (const elapsed of [2000, 6000]) {
+    vi.setSystemTime(now + elapsed);
+    await internal.discoverDevices();
+    expect(await movement.handleGetRequest()).toBe(moving);
+  }
+  vi.setSystemTime(now + 11000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+});
+
+test.each([
+  { endpoint: 100, stopped: { workState: 'stop' }, direction: 'open', moving: 'opening', expectedMovement: 1 },
+  { endpoint: 0, stopped: { work_state: 'stopped' }, direction: 'close', moving: 'closing', expectedMovement: 0 },
+])('an explicit curtain stop at $endpoint% survives a partial REST direction', async ({ endpoint, stopped, direction, moving, expectedMovement }) => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: endpoint, percentControl: endpoint, ...stopped } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const movement = service.getCharacteristic(platform.Characteristic.PositionState);
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+  mocks.devices = [{ ...curtain, deviceState: { workState: direction } }];
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+
+  mocks.devices = [{ ...curtain, deviceState: { workState: moving } }];
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(expectedMovement);
+});
+
+test('a partial curtain direction cannot confirm a conflicting complete endpoint stop', async () => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: 100, percentControl: 100, workState: 'open' } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const { PositionState } = platform.Characteristic;
+  const movement = service.getCharacteristic(PositionState);
+  mocks.realtime[0]!.events.onDeviceUpdate({ id: curtain.id, deviceState: { workState: 'close' } });
+  vi.useFakeTimers();
+  const now = Date.now();
+
+  vi.setSystemTime(now + 6000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(PositionState.DECREASING);
+
+  mocks.devices = [{ ...curtain, deviceState: { workState: 'open' } }];
+  vi.setSystemTime(now + 11000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(PositionState.DECREASING);
+
+  mocks.devices = [curtain];
+  vi.setSystemTime(now + 16000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(PositionState.DECREASING);
+
+  vi.setSystemTime(now + 21000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(PositionState.STOPPED);
+});
+
+test('a curtain REST direction echo cannot immediately reverse a newer MQTT movement', async () => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: 100, percentControl: 100, workState: 'open' } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const movement = service.getCharacteristic(platform.Characteristic.PositionState);
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+  mocks.realtime[0]!.events.onDeviceUpdate({ id: curtain.id, deviceState: { percentControl: 80, workState: 'close' } });
+  mocks.devices = [{ ...curtain, deviceState: { workState: 'open' } }];
+  vi.useFakeTimers();
+  vi.setSystemTime(Date.now() + 6000);
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.DECREASING);
+});
+
+test('a curtain REST stop confirmed at one endpoint cannot be reused at the opposite endpoint', async () => {
+  const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
+    deviceState: { percentState: 0, percentControl: 0, workState: 'close' } };
+  mocks.devices = [curtain];
+  const { platform, internal } = await fixture();
+  const service = platform.accessories.get(platform.api.hap.uuid.generate(curtain.id))!.getService(platform.Service.WindowCovering)!;
+  const movement = service.getCharacteristic(platform.Characteristic.PositionState);
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.STOPPED);
+  mocks.devices = [{ ...curtain, deviceState: { percentState: 100, percentControl: 100 } }];
+  await internal.discoverDevices();
+  mocks.devices = [{ ...curtain, deviceState: { workState: 'open' } }];
+  await internal.discoverDevices();
+  expect(await movement.handleGetRequest()).toBe(platform.Characteristic.PositionState.INCREASING);
+});
+
 test('only a new observation of the same curtain field restarts REST confirmation', async () => {
   const curtain: HejDevice = { id: 'curtain', name: 'Curtain', deviceType: 'Curtain', online: true,
     deviceState: { percentState: 20, percentControl: 20 } };

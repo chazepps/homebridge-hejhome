@@ -11,7 +11,7 @@ export function coveringPercent(value: unknown): number | undefined {
 }
 
 export function coveringWorkState(value: unknown): 'open' | 'close' | 'stop' | undefined {
-  switch (typeof value === 'string' ? value.trim().toLowerCase() : undefined) {
+  switch (workStateToken(value)) {
     case 'open':
     case 'opening':
       return 'open';
@@ -26,10 +26,23 @@ export function coveringWorkState(value: unknown): 'open' | 'close' | 'stop' | u
   }
 }
 
+function workStateToken(value: unknown): string | undefined {
+  return typeof value === 'string' ? value.trim().toLowerCase() : undefined;
+}
+
+function rawCoveringWorkState(state: HejDeviceState | null | undefined): unknown {
+  return coveringWorkState(state?.workState) === undefined ? state?.work_state : state?.workState;
+}
+
+export function coveringDirectionEndpoint(state: HejDeviceState | null | undefined): 0 | 100 | undefined {
+  const direction = workStateToken(rawCoveringWorkState(state));
+  return direction === 'open' ? 100 : direction === 'close' ? 0 : undefined;
+}
+
 export function readCoveringState(state: HejDeviceState | null | undefined) {
   return {
     percentState: coveringPercent(state?.percentState),
     percentControl: coveringPercent(state?.percentControl),
-    workState: coveringWorkState(state?.workState) ?? coveringWorkState(state?.work_state),
+    workState: coveringWorkState(rawCoveringWorkState(state)),
   };
 }
