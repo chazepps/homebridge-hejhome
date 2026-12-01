@@ -7,7 +7,7 @@ import { PartnerAccountStore, partnerPreferenceKey, type PartnerAccountSettings,
 import { PartnerHapAccessory, supportsPartnerHap, type PartnerHapPreferences } from './hap.js';
 import { PartnerMatterAdapter } from './matter.js';
 import { PartnerEstimatedEnergy } from './estimated-energy.js';
-import { MigrationStore, resolvePartnerIdentity, type LegacyItem, type MigrationBinding, type PartnerIdentity } from './migration.js';
+import { MigrationStore, resolvePartnerIdentity, uniqueMigrationOwners, type LegacyItem, type MigrationBinding, type PartnerIdentity } from './migration.js';
 import { PartnerRuntime, type PartnerRuntimeSnapshot, type RuntimeDevice } from './runtime.js';
 import { createPartnerUiRpcServer } from './ui-rpc.js';
 
@@ -188,6 +188,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
 
   private async reconcile(snapshot: PartnerRuntimeSnapshot, settings: PartnerAccountSettings): Promise<void> {
     const [legacy, bindings] = await Promise.all([this.migration.listLegacy(), this.migration.read()]);
+    const exactOwners = uniqueMigrationOwners(settings.accounts, snapshot.accounts);
     const activeHap = new Set<string>();
     const activeMatter = new Set<string>();
     for (const account of snapshot.accounts) {
@@ -205,7 +206,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
           continue;
         }
         try {
-          await this.publish(owner, row, settings, legacy, bindings, activeHap, activeMatter);
+          await this.publish(owner, row, settings, legacy, bindings, exactOwners, activeHap, activeMatter);
         } catch {
           this.retry = true;
           this.log.warn('Could not update a partner accessory. Retrying its publication.');
@@ -260,11 +261,12 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
   }
 
   private async publish(owner: PartnerIdentity, row: RuntimeDevice, settings: PartnerAccountSettings,
-    legacy: LegacyItem[], bindings: MigrationBinding[], activeHap: Set<string>, activeMatter: Set<string>): Promise<void> {
+    legacy: LegacyItem[], bindings: MigrationBinding[], exactOwners: ReadonlyMap<string, PartnerIdentity>,
+    activeHap: Set<string>, activeMatter: Set<string>): Promise<void> {
     if (!row.descriptors.length) {
       return;
     }
-    const identity = resolvePartnerIdentity(owner, legacy, bindings);
+    const identity = resolvePartnerIdentity(owner, legacy, bindings, exactOwners);
     if (identity.kind === 'hold') {
       this.retry = true;
       return;
@@ -281,6 +283,15 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
       ...(identity.legacyId ? { legacyDeviceType: legacy.find(item => item.id === identity.legacyId)?.deviceType ?? '' } : {}),
       adaptiveLighting:this.config.features?.adaptiveLighting === true };
     if (!bindings.some(b => sameIdentity(b, owner))) {
+      if (identity.kind === 'adopt') {
+        // Reconciliation performs file/host I/O; recheck authorization against the latest settings and runtime
+        // before committing a previously undecided adoption.
+        const latest = await this.store.load();
+        const current = uniqueMigrationOwners(latest.accounts, this.runtime.snapshot().accounts).get(owner.deviceId);
+        if (this.stopping || latest.revision !== settings.revision || !current || !sameIdentity(current, owner)) {
+          return;
+        }
+      }
       // Freeze the seed before an external registration can persist it in a bridge.
       const binding = { ...owner, legacyId:identity.legacyId };
       await this.migration.bind(binding);

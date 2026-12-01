@@ -32,6 +32,7 @@ afterEach(async () => {
   for (const file of ['accounts.json', 'runtime.json']) {
     unwatchFile(path.join(host.storage, 'hejhome/v4', file));
   }
+  unwatchFile(path.join(host.storage, 'hejhome/partner-migration/bindings'));
   await fs.rm(host.storage, { recursive: true, force: true });
 });
 test('private endpoint returns results and sanitizes failures without leaking payloads', async () => {
@@ -125,6 +126,24 @@ test('configured estimates are separated from metered devices and suppress insta
     row.descriptors.push({ type: 'energyMeter', access: 'READ' });
     await putSnapshot();
     await expect(api.routes['/partner/preference']({ ...preference, revision: (await store.load()).revision })).rejects.toThrow('전력 추정');
+  } finally {
+    api.close();
+  }
+});
+
+test('binding revision tracks a durable migration without changing the account settings revision', async () => {
+  const { partnerRoutes } = await import('../homebridge-ui/server.js');
+  const { MigrationStore } = await import('../src/partner/migration.js');
+  const store = new MigrationStore(host.storage);
+  const api = partnerRoutes(host.storage);
+  try {
+    const before = await api.routes['/partner/state']();
+    expect(api.files).toContain(store.decisionsDirectory);
+    await store.bind({ connectionId:'home', linkedAccountId:'owner', deviceId:'device', legacyId:null });
+    const after = await api.routes['/partner/state']();
+    expect(after.revision).toBe(before.revision);
+    expect(after.migrationRevision).not.toBe(before.migrationRevision);
+    expect((await api.routes['/partner/state']()).migrationRevision).toBe(after.migrationRevision);
   } finally {
     api.close();
   }

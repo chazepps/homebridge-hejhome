@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { DeviceSnapshotStore } from '../storage/deviceSnapshotStore.js';
+import type { PartnerConnection } from './accounts.js';
+import type { RuntimeAccountSnapshot } from './runtime.js';
 
 export interface PartnerIdentity {
   connectionId: string;
@@ -42,7 +44,7 @@ function isId(id: unknown): id is string {
   return typeof id === 'string' && id.length > 0;
 }
 
-function sameTarget(target: PartnerIdentity, binding: MigrationBinding): boolean {
+function sameTarget(target: PartnerIdentity, binding: PartnerIdentity): boolean {
   return binding.connectionId === target.connectionId && binding.linkedAccountId === target.linkedAccountId && binding.deviceId === target.deviceId;
 }
 
@@ -53,13 +55,56 @@ function validateBinding(binding: MigrationBinding): void {
   }
 }
 
-export function resolvePartnerIdentity(target: PartnerIdentity, legacy: LegacyItem[], bindings: MigrationBinding[]): Decision {
+/** Complete, current discovery across connections is needed before claiming a v3 ID shared by the whole platform. */
+export function uniqueMigrationOwners(
+  connections: Pick<PartnerConnection, 'id' | 'linkedAccountId' | 'enabled' | 'spaceIds'>[],
+  inventory: RuntimeAccountSnapshot[],
+): Map<string, PartnerIdentity> {
+  const owners = new Map<string, PartnerIdentity>();
+  const seen = new Set<string>();
+  const scoped = connections.filter(c => c.spaceIds.length > 0);
+  if (scoped.length > 1 || inventory.length !== connections.length) {
+    return owners;
+  }
+
+  for (const connection of connections) {
+    const account = inventory.find(a => a.connectionId === connection.id);
+    if (!connection.enabled || !account || account.status !== 'ready' || !account.inventoryComplete ||
+      account.linkedAccountId !== connection.linkedAccountId ||
+      account.selectedSpaceIds.length !== connection.spaceIds.length || !connection.spaceIds.every(id => account.selectedSpaceIds.includes(id))) {
+      return new Map();
+    }
+
+    // A scoped competing connection could own the same opaque ID outside its selected rooms.
+    const otherScope = scoped.length > 0 && scoped[0]?.id !== connection.id;
+    for (const row of account.devices) {
+      const { id, linkedAccountId } = row.device;
+      if (seen.has(id)) {
+        owners.delete(id);
+      } else if (!otherScope && row.available && row.descriptors.length && linkedAccountId === account.linkedAccountId) {
+        owners.set(id, { deviceId: id, linkedAccountId, connectionId: connection.id });
+      }
+      // An offline device is still evidence of a conflicting owner.
+      seen.add(id);
+    }
+  }
+  return owners;
+}
+
+export function resolvePartnerIdentity(
+  target: PartnerIdentity, legacy: LegacyItem[], bindings: MigrationBinding[], exactOwners?: ReadonlyMap<string, PartnerIdentity>,
+): Decision {
   const binding = bindings.find((item) => sameTarget(target, item));
   if (binding?.legacyId) {
     return { kind: 'adopt', legacyId: binding.legacyId, hap: binding.legacyId, matter: `hejhome:matter:${binding.legacyId}` };
   }
   if (!binding) {
     const claimed = new Set(bindings.map((record) => record.legacyId));
+    const owner = exactOwners?.get(target.deviceId);
+    if (owner && sameTarget(target, owner) && !claimed.has(target.deviceId) &&
+      legacy.some(item => item.kind === 'device' && item.eligible && item.id === target.deviceId)) {
+      return { kind: 'adopt', legacyId: target.deviceId, hap: target.deviceId, matter: `hejhome:matter:${target.deviceId}` };
+    }
     if (legacy.some((item) => item.eligible && !claimed.has(item.id))) {
       return { kind: 'hold' };
     }
@@ -109,7 +154,7 @@ async function listNames(directory: string): Promise<string[]> {
 
 export class MigrationStore {
   private readonly legacyDirectory: string;
-  private readonly decisionsDirectory: string;
+  readonly decisionsDirectory: string;
   private readonly snapshots: DeviceSnapshotStore;
 
   constructor(storagePath: string) {

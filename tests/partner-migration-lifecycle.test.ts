@@ -37,8 +37,8 @@ afterEach(async () => {
   }
 });
 
-async function fixture() {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hej-partner-host-migration-'));
+async function fixture(existingDir?: string) {
+  const dir = existingDir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'hej-partner-host-migration-'));
   const store = new MigrationStore(dir);
   const callbacks = new Map<string, () => Promise<void> | void>();
   const writes = vi.fn();
@@ -65,9 +65,49 @@ async function fixture() {
       descriptors: [{ type: 'onOff', access: 'READ_WRITE', writableFields: ['on'] }], reported: [{ onOff: { on: true } }] }] }];
   cleanup.push(async () => {
     await callbacks.get('shutdown')?.();
-    await fs.rm(dir, { recursive: true, force: true });
+    if (!existingDir) {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
-  return { platform, store, callbacks, writes, registered, removed, log };
+  // didFinishLaunching and onChange are fire-and-forget host callbacks. Join their async work before checking negative outcomes.
+  const settle = async () => {
+    const tasks = platform as unknown as { launchTask?: Promise<void>; reconcileTask?: Promise<void> };
+    await tasks.launchTask;
+    await tasks.reconcileTask;
+  };
+  const launch = async () => {
+    callbacks.get('didFinishLaunching')!();
+    await settle();
+  };
+  return { dir, settings, platform, store, callbacks, writes, registered, removed, log, settle, launch };
+}
+
+function restoreSwitch(platform: PartnerPlatform, id: string, name = 'Switch') {
+  const original = new hap.Accessory(name, hap.uuid.generate(id));
+  original.addService(hap.Service.Switch, name);
+  const cache = hap.Accessory.deserialize(hap.Accessory.serialize(original));
+  const restored = Object.assign(cache, { context: { device: { id, deviceType: 'Switch1' } } });
+  platform.configureAccessory(restored as unknown as PlatformAccessory);
+  return restored;
+}
+
+async function addCompetingConnection(test: Awaited<ReturnType<typeof fixture>>, status: 'ready' | 'error') {
+  const primary = test.settings.accounts[0]!;
+  test.settings.accounts.push({ ...primary, id: 'second', linkedAccountId: 'other' });
+  await fs.writeFile(path.join(test.dir, 'hejhome/v4/accounts.json'), JSON.stringify(test.settings));
+  const other = structuredClone(cloud.accounts[0]!);
+  other.connectionId = 'second';
+  other.linkedAccountId = 'other';
+  other.status = status;
+  other.inventoryComplete = status === 'ready';
+  // An incomplete rival inventory with no rows cannot rule out the same device ID.
+  if (status === 'error') {
+    other.devices = [];
+  }
+  for (const row of other.devices) {
+    row.device.linkedAccountId = 'other';
+  }
+  cloud.accounts.push(other);
 }
 
 describe('host publication during v3 migration', () => {
@@ -90,6 +130,88 @@ describe('host publication during v3 migration', () => {
     cloud.notify();
     await vi.waitFor(async () => expect(await on.handleGetRequest()).toBe(true));
     expect(cache.getService(hap.Service.Switch)).toBe(service);
+    expect(test.registered).not.toHaveBeenCalled();
+    expect(test.removed).not.toHaveBeenCalled();
+  });
+
+  it('automatically adopts the only exact ID into its real restored HAP UUID, preserving the service across replay and restart', async () => {
+    const test = await fixture();
+    const cached = restoreSwitch(test.platform, 'new-id', 'Old label');
+    const kept = cached.getService(hap.Service.Switch)!;
+    await test.launch();
+    const expected = { connectionId: 'home', linkedAccountId: 'linked', deviceId: 'new-id', legacyId: 'new-id' };
+    expect(await test.store.read()).toEqual([expected]);
+    expect(cached.UUID).toBe(hap.uuid.generate('new-id'));
+    expect(cached.getService(hap.Service.Switch)).toBe(kept);
+    await expect(kept.getCharacteristic(hap.Characteristic.On).handleGetRequest()).resolves.toBe(true);
+    cloud.notify();
+    await test.settle();
+    expect(await test.store.read()).toEqual([expected]);
+    expect(test.registered).not.toHaveBeenCalled();
+    expect(test.removed).not.toHaveBeenCalled();
+
+    await test.callbacks.get('shutdown')?.();
+    const reboot = await fixture(test.dir);
+    const copy = Object.assign(hap.Accessory.deserialize(hap.Accessory.serialize(cached)), { context: structuredClone(cached.context) });
+    reboot.platform.configureAccessory(copy as unknown as PlatformAccessory);
+    await reboot.launch();
+    expect(copy.UUID).toBe(cached.UUID);
+    expect(await copy.getService(hap.Service.Switch)!.getCharacteristic(hap.Characteristic.On).handleGetRequest()).toBe(true);
+    expect(await reboot.store.read()).toEqual([expected]);
+    expect(reboot.registered).not.toHaveBeenCalled();
+    expect(reboot.removed).not.toHaveBeenCalled();
+  });
+
+  it.each(['ready', 'error'] as const)('holds the restored ID when another configured account is ambiguous or incomplete (%s)', async status => {
+    const test = await fixture();
+    const cached = restoreSwitch(test.platform, 'new-id');
+    await addCompetingConnection(test, status);
+    await test.launch();
+    expect(await test.store.read()).toEqual([]);
+    await expect(cached.getService(hap.Service.Switch)!.getCharacteristic(hap.Characteristic.On).handleGetRequest()).rejects.toBeDefined();
+    expect(test.registered).not.toHaveBeenCalled();
+    expect(test.removed).not.toHaveBeenCalled();
+  });
+
+  it('does not adopt from a partial local inventory or from an identical device name with a different ID', async () => {
+    const test = await fixture();
+    restoreSwitch(test.platform, 'new-id');
+    cloud.accounts[0]!.inventoryComplete = false;
+    await test.launch();
+    expect(await test.store.read()).toEqual([]);
+    cloud.accounts[0]!.inventoryComplete = true;
+    cloud.accounts[0]!.devices[0]!.device.id = 'different';
+    cloud.notify();
+    await test.settle();
+    expect(await test.store.read()).toEqual([]);
+    expect(test.registered).not.toHaveBeenCalled();
+    expect(test.removed).not.toHaveBeenCalled();
+  });
+
+  it('preserves a prior explicit new-registration decision even when an exact old ID is restored', async () => {
+    const test = await fixture();
+    const cached = restoreSwitch(test.platform, 'new-id');
+    const decision = { connectionId: 'home', linkedAccountId: 'linked', deviceId: 'new-id', legacyId: null };
+    await test.store.bind(decision);
+    await test.launch();
+    expect(await test.store.read()).toEqual([decision]);
+    expect(test.registered).toHaveBeenCalledTimes(1);
+    const published = test.registered.mock.calls[0]![2][0];
+    expect(published.UUID).not.toBe(cached.UUID);
+    expect(test.removed).not.toHaveBeenCalled();
+  });
+
+  it('keeps an explicit adoption when a different cached device becomes a new exact-ID candidate', async () => {
+    const test = await fixture();
+    const exact = restoreSwitch(test.platform, 'new-id');
+    const chosen = restoreSwitch(test.platform, 'old-id');
+    await test.store.recordRestored('hap', chosen);
+    const decision = { connectionId: 'home', linkedAccountId: 'linked', deviceId: 'new-id', legacyId: 'old-id' };
+    await test.store.bind(decision);
+    await test.launch();
+    expect(await test.store.read()).toEqual([decision]);
+    await expect(chosen.getService(hap.Service.Switch)!.getCharacteristic(hap.Characteristic.On).handleGetRequest()).resolves.toBe(true);
+    await expect(exact.getService(hap.Service.Switch)!.getCharacteristic(hap.Characteristic.On).handleGetRequest()).rejects.toBeDefined();
     expect(test.registered).not.toHaveBeenCalled();
     expect(test.removed).not.toHaveBeenCalled();
   });

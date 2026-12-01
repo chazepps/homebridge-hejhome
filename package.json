@@ -1,7 +1,7 @@
 {
   "name": "@chazepps/homebridge-hejhome",
   "displayName": "Hejhome",
-  "version": "4.0.0-beta.1",
+  "version": "4.0.0-beta.2",
   "private": false,
   "description": "Connect Hejhome devices to Apple Home and Matter through the Hejhome Partners Open API.",
   "author": {

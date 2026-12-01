@@ -50,7 +50,18 @@ async function legacyRatings(configPath, storagePath) {
   return ratings;
 }
 
-async function loadState(store, snapshotPath, storagePath, configPath) {
+async function bindingRevision(directory) {
+  try {
+    return (await fs.stat(directory, { bigint: true })).mtimeNs.toString();
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      return '0';
+    }
+    throw error;
+  }
+}
+
+async function loadState(store, snapshotPath, storagePath, configPath, bindingDirectory) {
   let snapshot = { version: 1, accounts: [] };
   try {
     snapshot = JSON.parse(await fs.readFile(snapshotPath, 'utf8'));
@@ -96,14 +107,17 @@ async function loadState(store, snapshotPath, storagePath, configPath) {
       }
     }));
   }
-  return { revision: settings.revision, pollIntervalSeconds: settings.pollIntervalSeconds, preferences: settings.preferences, accounts,
-    runtime: { version: 1, accounts: rows } };
+  return {
+    revision: settings.revision, migrationRevision: await bindingRevision(bindingDirectory),
+    pollIntervalSeconds: settings.pollIntervalSeconds, preferences: settings.preferences, accounts, runtime: { version: 1, accounts: rows },
+  };
 }
 
 export function partnerRoutes(storagePath, options = {}) {
   const store = new PartnerAccountStore(storagePath);
   const snapshotPath = path.join(storagePath, 'hejhome', 'v4', 'runtime.json');
-  const state = () => loadState(store, snapshotPath, storagePath, options.configPath);
+  const bindingDirectory = new MigrationStore(storagePath).decisionsDirectory;
+  const state = () => loadState(store, snapshotPath, storagePath, options.configPath, bindingDirectory);
   const verify = options.verify ?? verifyPartnerKey;
   const send = options.send ?? sendPartnerRequest;
   const tickets = new Map();
@@ -121,7 +135,7 @@ export function partnerRoutes(storagePath, options = {}) {
     return send(storagePath, { ...payload, kind });
   }
   return {
-    files: [snapshotPath, store.filePath],
+    files: [snapshotPath, store.filePath, bindingDirectory],
     close() {
       for (const timer of timers) {
         clearTimeout(timer);

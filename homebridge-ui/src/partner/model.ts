@@ -41,6 +41,7 @@ export interface Preference {
   role?: Role;
 }
 export interface Snapshot {
+  migrationRevision?: string;
   revision: string;
   pollIntervalSeconds: number;
   accounts: Account[];
