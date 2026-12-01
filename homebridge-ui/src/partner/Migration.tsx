@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { errorText, identity, request, runtimeFor, useT, type Actions, type Snapshot } from './model';
+import { errorText, translateError, identity, request, runtimeFor, useT, type Actions, type Snapshot } from './model';
 import type { LegacyItem, MigrationBinding } from '../../../src/partner/migration.js';
 
 export function Migration({ data, write, busy }: { data: Snapshot } & Actions) {
@@ -32,7 +32,7 @@ export function Migration({ data, write, busy }: { data: Snapshot } & Actions) {
   if (error) {
     return (
       <p role="alert">
-        {error}{' '}
+        {translateError(error, t)}{' '}
         <button className="plain" onClick={() => setVersion((v) => v + 1)}>
           {t('다시 조회', 'Retry')}
         </button>

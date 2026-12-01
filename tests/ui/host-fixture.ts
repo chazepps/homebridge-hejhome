@@ -78,6 +78,11 @@ export function installUiHost(options: FixtureOptions = {}) {
         if (route === '/partner/state') {
           return structuredClone(state);
         }
+        if (route === '/partner/report') {
+          return { version: '4.0.0-alpha.1', node: 'v22.13.0', platform: 'darwin', accounts: [{ status: 'ready', inventoryComplete: true }],
+            devices: [{ account: 1, model: 'GKW-RC031', modelSource: 'legacy', available: true, capabilities: ['onOff'] }],
+            deviceCount: 1, logs: ['2026-12-01T10:00:00.000Z · Cloud · GET · /v3/devices/states · ok · HTTP 200 · 42 ms'], warnings: [] };
+        }
         if (route === '/partner/migration') {
           return { legacy: [], bindings: [] };
         }
@@ -113,6 +118,15 @@ export function installUiHost(options: FixtureOptions = {}) {
           const a = state.accounts.find((x) => x.id === body.accountId)!;
           if (typeof body.pollIntervalSeconds === 'number') {
             a.pollIntervalSeconds = body.pollIntervalSeconds;
+          }
+          if (body.pollIntervalSeconds === null) {
+            delete a.pollIntervalSeconds;
+          }
+          if (typeof body.name === 'string') {
+            a.name = body.name;
+          }
+          if (Array.isArray(body.spaceIds)) {
+            a.spaceIds = body.spaceIds as string[];
           }
           if (typeof body.enabled === 'boolean') {
             a.enabled = body.enabled;

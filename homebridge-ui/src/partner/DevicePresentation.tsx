@@ -98,7 +98,7 @@ export function Stamp({ value, t }: { value?: string | undefined; t: Translate }
     return null;
   }
   return (
-    <time dateTime={value} title={date.toLocaleString()}>
+    <time dateTime={value} title={date.toLocaleString(t('ko-KR', 'en'))}>
       {t('보고', 'Reported')}{' '}
       {new Intl.DateTimeFormat(t('ko-KR', 'en'), {
         month: 'short',
@@ -113,14 +113,15 @@ export function observation(item: RuntimeDevice, t: Translate) {
   const reports = item.reported.filter((r) => r.readStatus === undefined);
   // Multiple channels report independent power states, not a single device-wide switch value.
   const switches = reports.filter((r) => typeof r.onOff?.on === 'boolean');
-  if (switches.length > 1 || item.descriptors.filter((d) => d.type === 'onOff').length > 1) {
+  const channelCount = item.descriptors.filter((descriptor) => descriptor.type === 'onOff').length;
+  if (switches.length > 1 || channelCount > 1) {
+    const onCount = switches.filter((report) => report.onOff?.on).length;
     return {
-      text: switches.length
-        ? t('보고된 채널 중 켜짐 ', 'On among reported channels: ') +
-          switches.filter((r) => r.onOff?.on).length +
-          '/' +
-          switches.length
-        : t('전원 미보고', 'Power not reported'),
+      text: (switches.length === 0
+        ? t('전원 미보고', 'Power not reported')
+        : switches.length < channelCount
+          ? t('보고된 {total}개 중 {on}개 켜짐', '{on} of {total} reported channels on')
+          : t('{on}/{total}채널 켜짐', '{on}/{total} channels on')).replace('{on}', String(onCount)).replace('{total}', String(switches.length)),
       active: switches.some((r) => r.onOff?.on),
     };
   }
@@ -171,6 +172,9 @@ export function connection(entry: Entry, t: Translate) {
   const online = entry.item.reported.find((r) => r.readStatus === undefined && r.onlineStatus)?.onlineStatus?.online;
   if (online === false) {
     return { text: t('오프라인', 'Offline'), current: false };
+  }
+  if (entry.item.capabilityRefreshFailed) {
+    return { text: t('기기 기능 조회 실패', 'Device capabilities unavailable'), current: false };
   }
   if (!entry.item.available || entry.runtime.status !== 'ready') {
     return { text: t('상태 확인 전', 'Awaiting current status'), current: false };

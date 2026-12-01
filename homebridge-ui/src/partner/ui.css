@@ -1,23 +1,10 @@
 /* Shared chrome and form language inside the Homebridge iframe. */
 #studio {
-  --canvas: #ffffff;
-  --surface: #f7f8fa;
-  --surface-raised: #ffffff;
-  --text: #20242a;
-  --muted: #565f69;
-  --line: #d7dbe0;
-  --accent: #255746;
-  --accent-ink: #ffffff;
-  --warn: #8b4606;
-  --tint: #fdf4e8;
-  --sel: #e7f1ec;
-  --focus: #137c62;
   --ink: var(--text);
   --amber: var(--warn);
   --bg: var(--canvas);
   --panel: var(--surface);
   --radius: 12px;
-  color-scheme: light;
   max-width: 100%;
   min-width: 0;
   margin: 0;
@@ -33,55 +20,6 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
   -webkit-text-size-adjust: 100%;
-}
-@media (prefers-color-scheme: dark) {
-  #studio:not([data-theme='light']):not([data-hej-theme='light']) {
-    --canvas: #242426;
-    --surface: #2d2e31;
-    --surface-raised: #36383b;
-    --text: #f1f2f4;
-    --muted: #b7bbc2;
-    --line: #4b4d52;
-    --accent: #a6dfc1;
-    --accent-ink: #153628;
-    --sel: #263d33;
-    --warn: #f3b574;
-    --tint: #3a3026;
-    --focus: #a6dfc1;
-    color-scheme: dark;
-  }
-}
-:is(html, body, #studio):is([data-theme='dark'], [data-hej-theme='dark'], [data-bs-theme='dark'], .dark, .dark-mode) #studio,
-#studio:is([data-theme='dark'], [data-hej-theme='dark'], .dark) {
-  --canvas: #242426;
-  --surface: #2d2e31;
-  --surface-raised: #36383b;
-  --text: #f1f2f4;
-  --muted: #b7bbc2;
-  --line: #4b4d52;
-  --accent: #a6dfc1;
-  --accent-ink: #153628;
-  --sel: #263d33;
-  --warn: #f3b574;
-  --tint: #3a3026;
-  --focus: #a6dfc1;
-  color-scheme: dark;
-}
-:is(html, body):is([data-theme='light'], [data-hej-theme='light'], [data-bs-theme='light'], .light, .light-mode) #studio,
-#studio:is([data-theme='light'], [data-hej-theme='light'], .light) {
-  --canvas: #ffffff;
-  --surface: #f7f8fa;
-  --surface-raised: #ffffff;
-  --text: #20242a;
-  --muted: #565f69;
-  --line: #d7dbe0;
-  --accent: #255746;
-  --accent-ink: #ffffff;
-  --sel: #e7f1ec;
-  --warn: #8b4606;
-  --tint: #fdf4e8;
-  --focus: #137c62;
-  color-scheme: light;
 }
 #studio *,
 #studio *::before,
@@ -164,7 +102,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 14px;
-  margin: 0 0 17px;
+  min-height: 44px;
+  margin: 0 0 16px;
+}
+#studio .pagehead-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 10px;
 }
 #studio .pagehead h1 {
   margin: 0;
@@ -253,8 +198,8 @@
   text-decoration: none;
 }
 #studio .primary {
-  color: var(--accent-ink);
-  background: var(--accent);
+  color: var(--brand-ink);
+  background: var(--brand);
 }
 #studio .secondary {
   color: var(--text);
@@ -326,17 +271,6 @@
   gap: 8px;
   margin-block: 14px 3px;
 }
-#studio .feedback {
-  margin: 8px 0;
-  color: var(--muted);
-  font-size: 14px;
-}
-#studio .feedback:empty {
-  display: none;
-}
-#studio .feedback[role='alert'] {
-  color: var(--warn);
-}
 #studio .shell-foot {
   display: flex;
   align-items: center;
@@ -398,7 +332,6 @@
 .devices * {
   box-sizing: border-box;
 }
-.devices .dp-heading > div,
 .devices .dp-detailhead {
   display: flex;
   gap: 14px;
@@ -528,7 +461,7 @@
   height: 38px;
   border-radius: 11px;
   color: var(--muted);
-  background: var(--bg, var(--canvas, var(--surface)));
+  background: var(--device-tile);
 }
 .devices .dp-icon svg {
   width: 24px;
@@ -633,9 +566,6 @@
   }
   .devices select {
     max-width: 100%;
-  }
-  .devices .dp-heading > div {
-    justify-content: space-between;
   }
 }
 .devices .dp-tools {
@@ -846,12 +776,8 @@
   opacity: 0.55;
 }
 .devices .dp-light.dp-on {
-  color: light-dark(#895b18, #e4bb6f);
-  background: light-dark(#f7edda, #3a3123);
-}
-.devices .dp-plug.dp-on {
-  color: light-dark(#166a64, #87c6be);
-  background: light-dark(#e2f1ed, #263c39);
+  color: var(--light-icon);
+  background: var(--light-tile);
 }
 .devices .dp-meterblock {
   margin-bottom: 18px;
@@ -904,9 +830,6 @@ html {
   color-scheme: light dark;
 }
 body {
-  background: light-dark(#f1f3f4, #191a1b);
-}
-body {
   background: transparent;
 }
 #studio .acc-row {
@@ -954,20 +877,6 @@ body {
 #studio .vertical button:last-child {
   border-bottom: 0;
 }
-#studio .interval-form {
-  margin-top: 18px;
-}
-#studio .interval-form input {
-  min-height: 44px;
-  padding: 0 10px;
-  width: 106px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-}
-#studio .interval-form small {
-  margin-left: 5px;
-}
 #studio .formcard {
   max-width: 480px;
 }
@@ -993,9 +902,9 @@ body {
   min-height: 44px;
   padding: 7px 12px;
   border-radius: 8px;
-  color: #fff;
+  color: var(--destructive-ink);
   border: 0;
-  background: #984538;
+  background: var(--destructive);
 }
 #studio .danger {
   color: var(--warn);
@@ -1047,13 +956,16 @@ body {
   display: flex;
 }
 #studio .field select {
-  max-width: 100%;
+  width: 100%;
+}
+#studio :is(.field, .language-setting) select {
+  appearance: none;
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 7px;
   color: var(--text);
-  background: var(--surface);
+  padding: 5px 34px 5px 10px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%239497a0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right 10px center / 15px 15px no-repeat;
 }
 #studio select:focus-visible {
   outline: 2px solid var(--focus);
@@ -1065,3 +977,127 @@ body {
 .devices .dp-detailhead h1:focus:not(:focus-visible){outline:none}
 .devices .dp-group h2{flex-wrap:wrap}
 .devices .dp-previous{display:block;color:var(--muted);font-size:11px;font-weight:400;line-height:1.4}
+
+/* Account settings live inside the host modal, which supplies its own input rules. */
+#studio .account-head, #studio .account-save, #studio .account-management, #studio .account-meta, #studio .account-scope-mode {
+  display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px;
+}
+#studio .account-head { justify-content:space-between; margin:0 0 16px; }
+#studio .account-head h1 { margin:0; font-size:23px; font-weight:650; line-height:1.35; letter-spacing:-.035em; }
+#studio .account-meta { color:var(--muted); font-size:13px; gap:3px 12px; margin-top:3px; }
+#studio .account-meta>span:first-child { font-weight:550; color:var(--text); }
+#studio .account-scope, #studio .bridge-mode { border:0; border-radius:0; padding:0; margin:0; }
+#studio .account-scope legend, #studio .bridge-mode legend { float:none; width:auto; margin:0; font:inherit; font-weight:600; }
+#studio .account-places { margin-left:6px; border-left:1px solid var(--line); padding-left:14px; }
+#studio .account-edit { margin-bottom:0; }
+#studio .account-setting-row { display:grid; grid-template-columns:minmax(120px,.72fr) minmax(130px,1fr);
+  align-items:center; gap:6px 16px; max-width:550px; margin:6px 0; min-height:44px; font-size:14px; }
+#studio .account-setting-row input[type="text"], #studio .interval-number input {
+  min-height:42px; max-width:100%; padding:6px 10px; border:1px solid var(--line); border-radius:8px;
+  color:var(--text); background:var(--surface); font-size:16px;
+}
+#studio .account-setting-row input[type="text"] { width:100%; min-width:0; }
+#studio .interval-number { display:inline-flex; align-items:center; gap:7px; color:var(--muted); }
+#studio .account-setting-row .interval-number input { width:min(6em, 100%); }
+#studio :is(.account-edit,.bridge-options) input:is([type="checkbox"],[type="radio"]) {
+  appearance:auto; flex:0 0 17px; width:17px; height:17px; min-width:17px; min-height:17px; margin:0;
+  padding:0; accent-color:var(--focus);
+}
+#studio .account-scope-mode .check, #studio .account-edit .check, #studio .bridge-options .check { margin:0; padding-right:3px; }
+#studio .account-save, #studio .account-management { gap:4px 10px; margin:6px 0 12px; }
+#studio .account-remove { flex-wrap:wrap; }
+#studio .account-remove p { flex-basis:100%; margin:0; }
+#studio .global-interval { margin:0 0 12px; }
+@media(max-width:480px) {
+  #studio .account-setting-row { grid-template-columns:minmax(0,.9fr) minmax(0,1fr); gap:6px 10px; }
+  #studio .account-head { align-items:start; gap:7px; }
+  #studio .account-head .secondary { padding-inline:8px; }
+  #studio .account-management { align-items:flex-start; }
+}
+
+#studio .icon-back {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+}
+
+#studio .detail-navigation {
+  display: flex;
+  align-items: center;
+  margin-block: -8px 5px;
+}
+
+#studio .detail-navigation .icon-back:hover {
+  background: var(--surface-raised);
+  color: var(--accent);
+}
+
+#studio .account-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#studio :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  font-size: max(16px, 1em);
+}
+
+#studio :is(details.surface-panel, div.surface-panel, section.surface-panel) {
+  margin-block: 12px 0;
+  padding-inline: 14px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+#studio :is(details.surface-panel, .dp-detail-options > details) > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding-block: 6px;
+  list-style: none;
+}
+
+#studio :is(details.surface-panel, .dp-detail-options > details) > summary::-webkit-details-marker {
+  display: none;
+}
+
+#studio :is(details.surface-panel, .dp-detail-options > details) > summary::after {
+  content: '';
+  flex: 0 0 8px;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 3px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+#studio :is(details.surface-panel, .dp-detail-options > details)[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+#studio :is(details.surface-panel, .dp-detail-options > details)[open] {
+  padding-bottom: 8px;
+}
+
+
+#studio .account-overview {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+#studio .account-space-panel {
+  padding-block: 10px;
+}

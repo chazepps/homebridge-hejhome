@@ -3,12 +3,16 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { watchFile, unwatchFile } from 'node:fs';
 import path from 'node:path';
+import { URL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 import {
   PartnerAccountStore, PartnerSettingsError, assertSettingsRevision, getConnection, partnerInterval, publicAccount, verifyPartnerKey,
   partnerPreferenceKey, validatePowerSpec,
 } from '../dist/partner/accounts.js';
 import { publicPartnerError, sendPartnerRequest } from '../dist/partner/ui-rpc.js';
+import { CAPABILITY_TYPES } from '../dist/partner/types.js';
+import { diagnosticLimit, diagnosticTimestamp, formatPartnerDiagnostic } from '../dist/partner/diagnostics.js';
 import { MigrationStore } from '../dist/partner/migration.js';
 import { supportsPartnerEstimate, readPartnerEstimatedEnergy, partnerEnergyDeviceKey, partnerRatedPower } from '../dist/partner/estimated-energy.js';
 import { migrationRoutes } from './partner-migration.js';
@@ -113,6 +117,123 @@ async function loadState(store, snapshotPath, storagePath, configPath, bindingDi
   };
 }
 
+const reportEvents = new Set([
+  'Could not persist Partner runtime state.',
+  'Matter accessory update failed.',
+  'Partner platform startup failed.',
+  'Could not start the local Partner settings service. Retrying.',
+  'Could not load account settings or preserve cached accessory identities. Retrying.',
+  'Accessory reconciliation failed. Retrying with the current inventory.',
+  'Could not update a partner accessory. Retrying its publication.',
+  'Estimated energy history is unavailable.',
+  'Could not save estimated energy.',
+]);
+const reportCapabilities = new Set(CAPABILITY_TYPES);
+const reportStatuses = new Set(['initializing', 'ready', 'error', 'disabled', 'stopped']);
+
+async function recentReportLogs(storagePath) {
+  let log;
+  try {
+    log = await fs.open(path.join(storagePath, 'homebridge.log'), 'r');
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'EACCES') {
+      return [];
+    }
+    throw error;
+  }
+  try {
+    const { size } = await log.stat();
+    const buffer = Buffer.alloc(Math.min(size, 1024 * 1024));
+    const { bytesRead } = await log.read(buffer, 0, buffer.length, size - buffer.length);
+    const lines = buffer.subarray(0, bytesRead).toString('utf8').split('\n');
+    if (size > buffer.length) {
+      lines.shift();
+    }
+    const safe = [];
+    for (const raw of lines) {
+      const line = stripVTControlCharacters(raw).trim();
+      const match = line.match(/^(?:\[([^\]]+)\]\s*)?\[Hejhome\]\s*(.+)$/);
+      if (match && reportEvents.has(match[2])) {
+        const stamp = match[1];
+        safe.push(stamp && /^[0-9.,/: APMapm-]{8,40}$/.test(stamp) ? stamp + ' · ' + match[2] : match[2]);
+      }
+    }
+    return safe.slice(-20);
+  } finally {
+    await log.close();
+  }
+}
+
+function diagnosticModel(value) {
+  return typeof value === 'string' && /^GK[A-Z0-9]{0,4}-[A-Z]{1,8}[0-9]{2,5}[A-Z0-9]{0,3}$/i.test(value) ? value : undefined;
+}
+
+async function issueDiagnostics(store, snapshotPath, storagePath, verificationDiagnostics) {
+  const migration = new MigrationStore(storagePath);
+  const [settings, snapshot, legacyCatalog, bindings, plugin, warnings] = await Promise.all([
+    store.load(),
+    fs.readFile(snapshotPath, 'utf8').then(JSON.parse).catch(() => ({ accounts: [] })),
+    migration.listLegacy().catch(() => []),
+    migration.read().catch(() => []),
+    fs.readFile(new URL('../package.json', import.meta.url), 'utf8').then(JSON.parse),
+    recentReportLogs(storagePath),
+  ]);
+  const accounts = Array.isArray(snapshot?.accounts) ? snapshot.accounts.filter(row =>
+    settings.accounts.some(account => account.id === row.connectionId && account.linkedAccountId === row.linkedAccountId && sameScope(account, row)),
+  ) : [];
+  const legacy = new Map(legacyCatalog.filter(item => item.kind === 'device').map(item => [item.id, item]));
+  const claimed = new Set(bindings.map(binding => binding.legacyId));
+  const matchesById = new Map();
+  for (const row of accounts) {
+    for (const { device } of Array.isArray(row.devices) ? row.devices : []) {
+      if (typeof device?.id === 'string') {
+        matchesById.set(device.id, (matchesById.get(device.id) ?? 0) + 1);
+      }
+    }
+  }
+  const credentials = new Set(settings.accounts.flatMap(account => [account.apiKey, account.linkedAccountId, account.id]));
+  const sharedMetadata = value => value && !credentials.has(value) ? value : undefined;
+  const devices = accounts.flatMap((row, accountIndex) => (Array.isArray(row.devices) ? row.devices : []).map(item => {
+    const id = item.device?.id;
+    const binding = bindings.find(entry => entry.connectionId === row.connectionId &&
+      entry.linkedAccountId === row.linkedAccountId && entry.deviceId === id);
+    const exactMatch = item.device?.linkedAccountId === row.linkedAccountId && matchesById.get(id) === 1 && !claimed.has(id);
+    const prior = legacy.get(binding ? binding.legacyId : exactMatch ? id : undefined);
+    const cloudModel = diagnosticModel(item.device?.modelName) ?? diagnosticModel(item.device?.model);
+    const model = sharedMetadata(cloudModel ?? diagnosticModel(prior?.modelName));
+    const type = /^[A-Z][A-Za-z]{1,30}[0-9]{0,2}$/.test(prior?.deviceType ?? '') ? sharedMetadata(prior.deviceType) : undefined;
+    return {
+      account: accountIndex + 1,
+      model,
+      modelSource: model ? (cloudModel ? 'cloud' : 'legacy') : undefined,
+      type,
+      available: item.available === true,
+      capabilityRefreshFailed: item.capabilityRefreshFailed === true,
+      lastPollAt: diagnosticTimestamp(item.lastPollAt),
+      capabilities: [...new Set((Array.isArray(item.descriptors) ? item.descriptors : [])
+        .map(descriptor => descriptor?.type).filter(type => reportCapabilities.has(type)))].sort(),
+    };
+  }));
+  const events = Array.isArray(snapshot?.diagnostics) ? snapshot.diagnostics.slice(-diagnosticLimit) : [];
+  const logs = [...events, ...verificationDiagnostics].map(formatPartnerDiagnostic).filter(Boolean).sort().slice(-diagnosticLimit);
+  return {
+    version: /^\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?(?:\+local\.\d+)?$/.test(plugin.version) ? plugin.version : '',
+    node: process.version,
+    platform: process.platform + '/' + process.arch,
+    accounts: accounts.map(row => ({
+      status: reportStatuses.has(row.status) ? row.status : 'unknown',
+      inventoryComplete: row.inventoryComplete === true,
+      lastSuccessAt: diagnosticTimestamp(row.lastSuccessAt),
+      nextAttemptAt: diagnosticTimestamp(row.nextAttemptAt),
+      httpStatus: Number.isInteger(row.errorStatus) && row.errorStatus >= 100 && row.errorStatus <= 599 ? row.errorStatus : undefined,
+    })),
+    devices: devices.slice(0, 100),
+    deviceCount: devices.length,
+    logs,
+    warnings,
+  };
+}
+
 export function partnerRoutes(storagePath, options = {}) {
   const store = new PartnerAccountStore(storagePath);
   const snapshotPath = path.join(storagePath, 'hejhome', 'v4', 'runtime.json');
@@ -120,6 +241,7 @@ export function partnerRoutes(storagePath, options = {}) {
   const state = () => loadState(store, snapshotPath, storagePath, options.configPath, bindingDirectory);
   const verify = options.verify ?? verifyPartnerKey;
   const send = options.send ?? sendPartnerRequest;
+  const verificationDiagnostics = [];
   const tickets = new Map();
   const timers = new Set();
 
@@ -145,10 +267,16 @@ export function partnerRoutes(storagePath, options = {}) {
     },
     routes: {
       '/partner/state': state,
+      '/partner/report': () => issueDiagnostics(store, snapshotPath, storagePath, verificationDiagnostics),
       '/partner/verify': async ({ apiKey, accountId }) => {
         const settings = await store.load();
         const expectedId = accountId ? getConnection(settings, accountId).linkedAccountId : undefined;
-        const credential = await verify(apiKey, expectedId);
+        const credential = await verify(apiKey, expectedId, event => {
+          verificationDiagnostics.push(event);
+          if (verificationDiagnostics.length > diagnosticLimit) {
+            verificationDiagnostics.shift();
+          }
+        });
         if (!accountId && settings.accounts.some(a => a.linkedAccountId === credential.linkedAccountId)) {
           throw new PartnerSettingsError('이미 등록된 계정입니다. 키 교체를 사용해 주세요.');
         }

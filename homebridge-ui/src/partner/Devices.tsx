@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MagnifyingGlassIcon, ChevronRightIcon } from '@radix-ui/react-icons';
+import { BackButton } from './BackButton';
 import { Controls, Observations, title } from './Controls';
 import { Door } from './Door';
 import { Estimates } from './Estimates';
@@ -19,6 +20,7 @@ import {
 interface Props extends Actions {
   data: Snapshot;
   openAccounts: () => void;
+  initialDevice?: string | undefined;
 }
 function Display({ entry, data, write, busy }: { entry: Entry } & Props) {
   const t = useT(),
@@ -52,19 +54,18 @@ function Display({ entry, data, write, busy }: { entry: Entry } & Props) {
           {t('표시 이름', 'Display name')}
           <input value={name} placeholder={item.device.name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <fieldset>
-          <legend>{t('연결 방식', 'Bridge visibility')}</legend>
-          <div className="choice">
-            {(['both', 'hap', 'matter', 'hidden'] as const).map((v, i) => (
-              <button type="button" aria-pressed={visibility === v} key={v} onClick={() => setVisibility(v)}>
-                {[t('모두', 'Both'), 'HomeKit', 'Matter', t('숨김', 'Hidden')][i]}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <label className="field dp-control-row">
+          <span>{t('연결 방식', 'Bridge visibility')}</span>
+          <select value={visibility} onChange={(e) => setVisibility(e.target.value as Visibility)}>
+            <option value="both">{t('모두', 'Both')}</option>
+            <option value="hap">HomeKit</option>
+            <option value="matter">Matter</option>
+            <option value="hidden">{t('숨김', 'Hidden')}</option>
+          </select>
+        </label>
         {item.descriptors.some((d) => d.type === 'onOff') && (
-          <label className="field">
-            {t('표시 유형', 'Display as')}
+          <label className="field dp-control-row">
+            <span>{t('표시 유형', 'Display as')}</span>
             <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
               <option value="">{t('자동', 'Automatic')}</option>
               <option value="switch">{t('스위치', 'Switch')}</option>
@@ -73,9 +74,11 @@ function Display({ entry, data, write, busy }: { entry: Entry } & Props) {
             </select>
           </label>
         )}
-        <button className="secondary" disabled={busy}>
-          {t('표시 설정 저장', 'Save appearance')}
-        </button>
+        <div className="form-actions">
+          <button className="secondary" disabled={busy}>
+            {t('표시 설정 저장', 'Save appearance')}
+          </button>
+        </div>
       </form>
     </details>
   );
@@ -88,7 +91,7 @@ export function Devices(props: Props) {
     [room, setRoom] = useState(''),
     [query, setQuery] = useState(''),
     [meter, setMeter] = useState(false),
-    [detail, setDetail] = useState('');
+    [detail, setDetail] = useState(props.initialDevice ?? '');
   const heading = useRef<HTMLHeadingElement>(null);
   const entries = data.accounts.flatMap((account) => {
     const runtime = runtimeFor(data, account);
@@ -122,6 +125,7 @@ export function Devices(props: Props) {
     }
   }
   const rooms = [...roomChoices.entries()];
+  const activeRoom = roomChoices.has(room) ? room : '';
   const cardKey = (e: Entry) => identity(e.account.id, e.item.device.id);
   const selected = entries.find((e) => cardKey(e) === detail);
   const name = (e: Entry) => data.preferences[cardKey(e)]?.name ?? e.item.device.name;
@@ -133,7 +137,7 @@ export function Devices(props: Props) {
       continue;
     }
     for (const g of groupsFor(e)) {
-      if (room && g.roomKey !== room) {
+      if (activeRoom && g.roomKey !== activeRoom) {
         continue;
       }
       const haystack = [
@@ -150,8 +154,8 @@ export function Devices(props: Props) {
         continue;
       }
       const group = byRoom.get(g.key) ?? {
-        room: g.room,
-        sub: place ? '' : [g.home, e.account.name].join(' · '),
+        room: g.roomKey ? g.room : g.home,
+        sub: g.roomKey && !place ? g.home : '',
         entries: [],
       };
       group.entries.push(e);
@@ -168,29 +172,34 @@ export function Devices(props: Props) {
     const { item, runtime, account } = selected,
       meters = readings(item),
       canAct = account.enabled && runtime.status === 'ready' && item.available;
+    const status = connection(selected, t), summary = observation(item, t);
     return (
-      <article className="devices" key={JSON.stringify([account.id, account.linkedAccountId, item.device.id])}>
-        <button
-          className="back"
-          onClick={() => {
-            setDetail('');
-            requestAnimationFrame(() =>
-              (
-                document.getElementById(origin.current) ?? document.querySelector<HTMLElement>('.dp-heading h1')
-              )?.focus(),
-            );
-          }}
-        >
-          ‹ {t('장치', 'Devices')}
-        </button>
+      <article className="devices dp-detail" key={JSON.stringify([account.id, account.linkedAccountId, item.device.id])}>
+        <div className="detail-navigation">
+          <BackButton
+            label={t('장치 목록으로', 'Back to devices')}
+            onBack={() => {
+              setDetail('');
+              requestAnimationFrame(() =>
+                (
+                  document.getElementById(origin.current) ?? document.querySelector<HTMLElement>('.dp-heading h1')
+                )?.focus(),
+              );
+            }}
+          />
+        </div>
         <header className="dp-detailhead">
-          <DeviceIcon item={item} active={connection(selected, t).current && observation(item, t).active} />
+
+          <DeviceIcon item={item} active={status.current && summary.active} />
           <div>
             <h1 tabIndex={-1} ref={heading}>
               {name(selected)}
             </h1>
-            <p>{[account.name, ...groupsFor(selected).map((g) => g.home + ' · ' + g.room)].join(' · ')}</p>
-            <p>{connection(selected, t).text}</p>
+            <p>{[...new Set([account.name, ...locations(selected, t).map((g) => g.roomKey ? g.home + ' · ' + g.room : g.home)])].join(' · ')}</p>
+            <div className="dp-summary">
+              {summary.text && <strong>{summary.text}</strong>}
+              <span className={status.current ? 'muted' : 'warning'}>{status.text}</span>
+            </div>
           </div>
         </header>
         {!canAct && (
@@ -206,6 +215,7 @@ export function Devices(props: Props) {
               )}
           </p>
         )}
+        {canAct && <Controls {...props} accountId={account.id} device={item} />}
         {meters.map(({ instance, meter: measure, report, previous }) => (
           <section className="dp-meterblock" key={instance ?? ''}>
             <h2>
@@ -235,22 +245,19 @@ export function Devices(props: Props) {
             </dl>
           </section>
         ))}
-        <Observations device={item} />
-        {canAct && (
-          <>
-            <Controls {...props} accountId={account.id} device={item} />
-            <Door {...props} revision={data.revision} accountId={account.id} device={item} />
-          </>
-        )}
-        <Estimates {...props} item={item} accountId={account.id} />
-        <Display {...props} entry={selected} key={cardKey(selected)} />
+        <div className="dp-detail-options surface-panel">
+          {canAct && <Door {...props} revision={data.revision} accountId={account.id} device={item} />}
+          <Display {...props} entry={selected} key={cardKey(selected)} />
+          <Estimates {...props} item={item} accountId={account.id} />
+          <Observations device={item} />
+        </div>
       </article>
     );
   }
   return (
     <div className="devices">
-      <header className="dp-heading">
-        <div>
+      <header className="pagehead dp-heading">
+        <div className="pagehead-title">
           <h1 tabIndex={-1}>{t('장치', 'Devices')}</h1>
           <span className="dp-count">
             {visibleIds.size}
@@ -268,7 +275,7 @@ export function Devices(props: Props) {
       ) : (
         <>
           <div className="dp-tools">
-            <details className="dp-picker">
+            {places.length > 1 && <details className="dp-picker">
               <summary>{place?.space.name ?? t('모든 집', 'All homes')} ⌄</summary>
               <div className="dp-picker-menu">
                 {[{ id: '', label: t('모든 집', 'All homes') }, ...places].map((p) => (
@@ -289,7 +296,7 @@ export function Devices(props: Props) {
                   </button>
                 ))}
               </div>
-            </details>
+            </details>}
             <label className="dp-search">
               <MagnifyingGlassIcon />
               <input
@@ -300,14 +307,16 @@ export function Devices(props: Props) {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </label>
-            <button className="dp-meter" type="button" aria-pressed={meter} onClick={() => setMeter(!meter)}>
-              {t('전력 측정 장치만', 'Metered devices')}
-            </button>
+            {(meter || source.some((entry) => hasMeter(entry.item))) && (
+              <button className="dp-meter" type="button" aria-pressed={meter} onClick={() => setMeter(!meter)}>
+                {t('전력 측정 장치만', 'Metered devices')}
+              </button>
+            )}
           </div>
           {!!rooms.length && (
             <div className="dp-chips" aria-label={t('방 필터', 'Filter rooms')}>
               {[['', t('모든 방', 'All rooms')], ...rooms].map(([id, label]) => (
-                <button key={id} aria-pressed={id === room} onClick={() => setRoom(id ?? '')}>
+                <button key={id} aria-pressed={id === activeRoom} onClick={() => setRoom(id ?? '')}>
                   {label}
                 </button>
               ))}
@@ -345,14 +354,9 @@ export function Devices(props: Props) {
                             {read.text}
                           </span>
                         )}
-                        <small
-                          className={
-                            !status.current ? 'dp-warn' : status.text === t('온라인', 'Online') ? 'dp-online' : ''
-                          }
-                        >
-                          {status.text}
-                        </small>
-                        <Stamp value={reportTime(read.report, read.field)} t={t} />
+                        {(!status.current || status.text !== t('온라인', 'Online')) && (
+                          <small className={!status.current ? 'dp-warn' : undefined}>{status.text}</small>
+                        )}
                       </span>
                       {meters.length > 0 && (
                         <span className="dp-meters">

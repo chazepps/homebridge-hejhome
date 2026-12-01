@@ -1,3 +1,4 @@
+import { diagnosticApiCode, diagnosticNetworkCode, diagnosticRoute, type PartnerDiagnostic } from './diagnostics.js';
 import { CAPABILITY_TYPES } from './types.js';
 import type {
   AccessLog, AlarmLog, CapabilityDescriptor, ControlRequest, CreatePasscodeRequest,
@@ -12,6 +13,7 @@ export interface PartnerClientOptions {
   fetch?: typeof fetch;
   timeoutMs?: number;
   signal?: AbortSignal;
+  onDiagnostic?: (event: PartnerDiagnostic) => void;
 }
 
 export interface DeviceFilter {
@@ -158,6 +160,7 @@ export class PartnerClient {
   readonly #key: string;
   readonly #fetch: typeof fetch;
   readonly #timeout: number;
+  readonly #onDiagnostic: PartnerClientOptions['onDiagnostic'];
   readonly #signal: AbortSignal | undefined;
 
   constructor(apiKey: string, options: PartnerClientOptions = {}) {
@@ -168,28 +171,62 @@ export class PartnerClient {
     this.#fetch = options.fetch ?? globalThis.fetch;
     this.#timeout = options.timeoutMs ?? 15000;
     this.#signal = options.signal;
+    this.#onDiagnostic = options.onDiagnostic;
   }
 
-  async #request(path: string, query: URLSearchParams, method: Method, expected: number, body?: unknown): Promise<unknown> {
+  #request(path: string, query: URLSearchParams, method: Method, expected: number, body?: unknown): Promise<void>;
+  #request<T>(path: string, query: URLSearchParams, method: Method, expected: number, body: unknown,
+    decode: (data: unknown) => T): Promise<T>;
+  async #request<T>(path: string, query: URLSearchParams, method: Method, expected: number, body?: unknown,
+    decode?: (data: unknown) => T): Promise<T | undefined> {
     const url = new URL(path, API_ROOT);
     url.search = query.toString();
     const timeout = AbortSignal.timeout(this.#timeout);
-    const response = await this.#fetch(url, {
-      method, redirect: 'error',
-      signal: this.#signal ? AbortSignal.any([this.#signal, timeout]) : timeout,
-      headers: { 'X-API-Key': this.#key, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    });
-    if (response.status !== expected) {
-      const problem: unknown = await response.json().catch(() => undefined);
-      const code = object(problem) && typeof problem.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(problem.code)
-        && !problem.code.includes(this.#key) ? problem.code : undefined;
-      throw new PartnerApiError(response.status, code, parseRetryAfter(response.headers.get('Retry-After')));
+    const started = performance.now();
+    let status: number | undefined;
+    let detail: Omit<PartnerDiagnostic, 'at' | 'route' | 'method' | 'durationMs' | 'status'> = { outcome: 'ok' };
+    try {
+      const response = await this.#fetch(url, {
+        method, redirect: 'error',
+        signal: this.#signal ? AbortSignal.any([this.#signal, timeout]) : timeout,
+        headers: { 'X-API-Key': this.#key, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      status = response.status;
+      if (status !== expected) {
+        const problem: unknown = await response.json().catch(() => undefined);
+        const code = object(problem) && typeof problem.code === 'string' && /^[A-Z][A-Z0-9_]{0,79}$/.test(problem.code)
+          && !problem.code.includes(this.#key) ? problem.code : undefined;
+        throw new PartnerApiError(status, code, parseRetryAfter(response.headers.get('Retry-After')));
+      }
+      if (!decode) {
+        return;
+      }
+      const data: unknown = await response.json();
+      const decoded = decode(data);
+      if (object(data) && Array.isArray(data.items)) {
+        detail.items = data.items.length;
+      }
+      return decoded;
+    } catch (error) {
+      if (error instanceof PartnerApiError) {
+        detail = { outcome: 'http-error', apiCode: diagnosticApiCode(error.code), retryAfterMs: error.retryAfterMs };
+      } else if (timeout.aborted || this.#signal?.aborted) {
+        detail = { outcome: this.#signal?.aborted ? 'aborted' : 'timeout' };
+      } else if (status !== undefined && (error instanceof SyntaxError ||
+          error instanceof Error && error.message === 'Invalid Hejhome Partners response.')) {
+        detail = { outcome: 'invalid-response' };
+        invalid();
+      } else {
+        detail = { outcome: 'network-error', networkCode: diagnosticNetworkCode(error) };
+      }
+      throw error;
+    } finally {
+      const route = diagnosticRoute(path);
+      if (route && this.#onDiagnostic) {
+        this.#onDiagnostic({ at: new Date().toISOString(), route, method, durationMs: Math.round(performance.now() - started), status, ...detail });
+      }
     }
-    if (expected === 202 || expected === 204) {
-      return;
-    }
-    return response.json().catch(invalid);
   }
 
   async #list<T>(path: string, query: URLSearchParams, valid: (value: unknown) => value is T): Promise<T[]> {
@@ -197,17 +234,20 @@ export class PartnerClient {
     const seen = new Set<string>();
     query.set('pageSize', String(PAGE_SIZE));
     while (true) {
-      const data = await this.#request(path, query, 'GET', 200);
-      if (!object(data) || !Array.isArray(data.items) || !data.items.every(valid) || !object(data.page)) {
-        invalid();
-      }
+      const data = await this.#request(path, query, 'GET', 200, undefined, data => {
+        if (!object(data) || !Array.isArray(data.items) || !data.items.every(valid) || !object(data.page)) {
+          invalid();
+        }
+        const token = data.page.nextPageToken;
+        if (token !== undefined && (typeof token !== 'string' || !token || seen.has(token))) {
+          invalid();
+        }
+        return { items: data.items as T[], token };
+      });
       result.push(...data.items);
-      const token = data.page.nextPageToken;
+      const token = data.token;
       if (token === undefined) {
         return result;
-      }
-      if (typeof token !== 'string' || !token || seen.has(token)) {
-        invalid();
       }
       seen.add(token);
       query.set('pageToken', token);
@@ -230,8 +270,8 @@ export class PartnerClient {
   }
 
   async getSpace(id: string): Promise<Space> {
-    const data = await this.#request('spaces/' + pathId(id), new URLSearchParams(), 'GET', 200);
-    return isSpace(data) && data.id === id ? data : invalid();
+    return this.#request('spaces/' + pathId(id), new URLSearchParams(), 'GET', 200, undefined,
+      data => isSpace(data) && data.id === id ? data : invalid());
   }
 
   listDevices(filter: DeviceFilter = {}): Promise<Device[]> {
@@ -239,11 +279,12 @@ export class PartnerClient {
   }
 
   async listDeviceCapabilities(id: string): Promise<CapabilityDescriptor[]> {
-    const data = await this.#request(deviceRoute(id, 'capabilities'), new URLSearchParams(), 'GET', 200);
-    if (!object(data) || data.deviceId !== id || !Array.isArray(data.capabilities) || !data.capabilities.every(isDescriptor)) {
-      invalid();
-    }
-    return data.capabilities;
+    return this.#request(deviceRoute(id, 'capabilities'), new URLSearchParams(), 'GET', 200, undefined, data => {
+      if (!object(data) || data.deviceId !== id || !Array.isArray(data.capabilities) || !data.capabilities.every(isDescriptor)) {
+        invalid();
+      }
+      return data.capabilities as CapabilityDescriptor[];
+    });
   }
 
   listDeviceStates(filter: DeviceFilter = {}): Promise<DeviceStateResponse[]> {
@@ -251,8 +292,8 @@ export class PartnerClient {
   }
 
   async getDeviceState(id: string): Promise<DeviceStateResponse> {
-    const data = await this.#request(deviceRoute(id, 'state'), new URLSearchParams(), 'GET', 200);
-    return isState(data) && data.deviceId === id ? data : invalid();
+    return this.#request(deviceRoute(id, 'state'), new URLSearchParams(), 'GET', 200, undefined,
+      data => isState(data) && data.deviceId === id ? data : invalid());
   }
 
   async controlDevice(id: string, body: ControlRequest): Promise<void> {
@@ -280,13 +321,13 @@ export class PartnerClient {
   }
 
   async createPasscode(id: string, body: CreatePasscodeRequest): Promise<TemporaryPasscode> {
-    const data = await this.#request(deviceRoute(id, 'passcodes'), new URLSearchParams(), 'POST', 201, body);
-    return isPasscode(data) ? data : invalid();
+    return this.#request(deviceRoute(id, 'passcodes'), new URLSearchParams(), 'POST', 201, body,
+      data => isPasscode(data) ? data : invalid());
   }
 
   async updatePasscode(id: string, passcodeId: string, body: UpdatePasscodeRequest): Promise<TemporaryPasscode> {
-    const data = await this.#request(passcodeRoute(id, passcodeId), new URLSearchParams(), 'PUT', 200, body);
-    return isPasscode(data) && data.id === passcodeId ? data : invalid();
+    return this.#request(passcodeRoute(id, passcodeId), new URLSearchParams(), 'PUT', 200, body,
+      data => isPasscode(data) && data.id === passcodeId ? data : invalid());
   }
 
   async deletePasscode(id: string, passcodeId: string): Promise<void> {

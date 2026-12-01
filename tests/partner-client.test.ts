@@ -136,3 +136,21 @@ describe('Partners Open API v3.0.0 wire contract', () => {
     await expect(client.getSpace('..')).rejects.toThrow('identifier');
   });
 });
+
+it('captures concrete HTTP, schema and DNS outcomes without retaining identifiers or payloads', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(json({ code: 'DEVICE_OFFLINE', detail: 'private-error' }, 503))
+    .mockResolvedValueOnce(json({ deviceId: 'private-device-id', reported: false }))
+    .mockRejectedValueOnce(new TypeError('private-hostname', { cause: { code: 'ENOTFOUND' } }));
+  const onDiagnostic = vi.fn();
+  const client = new PartnerClient('private-key', { fetch, onDiagnostic });
+  await expect(client.controlDevice('private-device-id', control)).rejects.toMatchObject({ status: 503 });
+  await expect(client.getDeviceState('private-device-id')).rejects.toThrow('Invalid');
+  await expect(client.listSpaces({ linkedAccountId: 'private-account' })).rejects.toThrow();
+  expect(onDiagnostic.mock.calls.map(([event]) => event)).toMatchObject([
+    { route: 'devices/:device/control', method: 'POST', outcome: 'http-error', status: 503, apiCode: 'DEVICE_OFFLINE' },
+    { route: 'devices/:device/state', method: 'GET', outcome: 'invalid-response', status: 200 },
+    { route: 'spaces', method: 'GET', outcome: 'network-error', networkCode: 'ENOTFOUND' },
+  ]);
+  expect(JSON.stringify(onDiagnostic.mock.calls)).not.toContain('private-');
+});

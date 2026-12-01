@@ -4,6 +4,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { PartnerConnection } from './accounts.js';
 import { PartnerApiError, PartnerClient, type DeviceFilter } from './client.js';
+import { diagnosticLimit, formatPartnerDiagnostic, type PartnerDiagnostic } from './diagnostics.js';
 import { CAPABILITY_TYPES } from './types.js';
 import type { CapabilityCommand, CapabilityDescriptor, CapabilityState, Device, DeviceCommandRequest, DeviceStateResponse, Space } from './types.js';
 import { leaves, record, validateCommand, validateControl } from './runtime-validation.js';
@@ -13,6 +14,7 @@ export type PartnerRuntimeConnection = PartnerConnection;
 export interface RuntimeDevice {
   device: Device;
   descriptors: CapabilityDescriptor[];
+  capabilityRefreshFailed?: boolean;
   reported: CapabilityState[];
   lastKnownReported?: CapabilityState[];
   available: boolean;
@@ -41,7 +43,7 @@ interface Options {
   onChange?: (snapshot: PartnerRuntimeSnapshot) => void;
   onError?: (error: Error) => void;
   authorize?: (connection: PartnerRuntimeConnection, deviceId: string, origin: PartnerControlOrigin) => Promise<boolean>;
-  createClient?: (apiKey: string, options: {signal: AbortSignal}) => PartnerClient;
+  createClient?: (apiKey: string, options: {signal: AbortSignal; onDiagnostic: (event: PartnerDiagnostic) => void}) => PartnerClient;
 }
 
 interface Account {
@@ -52,16 +54,18 @@ interface Account {
   view: RuntimeAccountSnapshot;
   timer?: NodeJS.Timeout;
   flight?: Promise<void>;
-  discovering?: boolean;
+  forcingCapabilities?: boolean;
   queues: Map<string, Promise<unknown>>;
   orders: Map<string, number>;
   sequence: number;
   inventoryAt: number;
+  capabilities: Map<string, { descriptors: CapabilityDescriptor[]; expiresAt: number }>;
   failures: number;
   blockedUntil: number;
 }
 
 const INVENTORY_INTERVAL = 15 * 60_000;
+const CAPABILITY_TTL = 60 * 60_000;
 const KNOWN_CAPABILITIES = new Set<string>(CAPABILITY_TYPES);
 const STATUS_FIELDS = new Set(['instance', 'readStatus', 'reportedAt', 'receivedAt', 'fieldReceivedAt', 'fieldReportedAt']);
 
@@ -235,6 +239,7 @@ export class PartnerRuntime {
   private readonly accounts = new Map<string, Account>();
   private readonly snapshotFile: string;
   private readonly restored: Promise<RuntimeAccountSnapshot[]>;
+  private readonly diagnostics: PartnerDiagnostic[] = [];
   private sequence = 0;
   private save: Promise<void> = Promise.resolve();
   private stopped = false;
@@ -243,7 +248,15 @@ export class PartnerRuntime {
     this.snapshotFile = path.join(storagePath, 'hejhome', 'v4', 'runtime.json');
     this.restored = readFile(this.snapshotFile, 'utf8').then(raw => {
       const cache: unknown = JSON.parse(raw);
-      return record(cache) && cache.version === 1 && Array.isArray(cache.accounts) ? cache.accounts.filter(safeCachedAccount) : [];
+      if (!record(cache) || cache.version !== 1 || !Array.isArray(cache.accounts)) {
+        return [];
+      }
+      if (Array.isArray(cache.diagnostics)) {
+        const previous = cache.diagnostics.slice(-diagnosticLimit).filter(formatPartnerDiagnostic) as PartnerDiagnostic[];
+        this.diagnostics.unshift(...previous);
+        this.diagnostics.splice(0, Math.max(0, this.diagnostics.length - diagnosticLimit));
+      }
+      return cache.accounts.filter(safeCachedAccount);
     }).catch(() => []);
   }
 
@@ -285,14 +298,23 @@ export class PartnerRuntime {
         this.retire(existing);
       }
       const controller = new AbortController();
-      const client = this.options.createClient?.(connection.apiKey, { signal: controller.signal })
-        ?? new PartnerClient(connection.apiKey, { signal: controller.signal });
+      const clientOptions = {
+        signal: controller.signal,
+        onDiagnostic: (event: PartnerDiagnostic) => {
+          this.diagnostics.push(event);
+          if (this.diagnostics.length > diagnosticLimit) {
+            this.diagnostics.shift();
+          }
+        },
+      };
+      const client = this.options.createClient?.(connection.apiKey, clientOptions)
+        ?? new PartnerClient(connection.apiKey, clientOptions);
       const account: Account = {
         config: structuredClone(connection), client, controller, interval,
         view: { connectionId: connection.id, linkedAccountId: connection.linkedAccountId,
           inventoryComplete: false, selectedSpaceIds: [...connection.spaceIds], spaces: [], devices: [],
           status: connection.enabled ? 'initializing' : 'disabled' },
-        orders: new Map(), queues: new Map(), sequence: 0, inventoryAt: 0, failures: 0, blockedUntil: 0,
+        orders: new Map(), queues: new Map(), capabilities: new Map(), sequence: 0, inventoryAt: 0, failures: 0, blockedUntil: 0,
       };
       this.accounts.set(connection.id, account);
       if (existing?.config.linkedAccountId === connection.linkedAccountId && JSON.stringify(existing.config.spaceIds) === JSON.stringify(connection.spaceIds)) {
@@ -311,16 +333,21 @@ export class PartnerRuntime {
   }
 
   private changed() {
-    const revision = ++this.sequence;
     this.options.onChange?.(this.snapshot());
+    this.persistSnapshot();
+  }
+
+  private persistSnapshot() {
+    const revision = ++this.sequence;
     this.save = this.save.then(async () => {
+      await this.restored;
       if (revision !== this.sequence) {
         return;
       }
       const tmp = this.snapshotFile + '.' + randomUUID() + '.tmp';
       try {
         await mkdir(path.dirname(this.snapshotFile), { recursive: true, mode: 0o700 });
-        await writeFile(tmp, JSON.stringify(this.snapshot()), { mode: 0o600 });
+        await writeFile(tmp, JSON.stringify({ ...this.snapshot(), diagnostics: this.diagnostics }), { mode: 0o600 });
         if (revision === this.sequence) {
           await rename(tmp, this.snapshotFile);
         }
@@ -391,7 +418,7 @@ export class PartnerRuntime {
     }
     if (account.flight) {
       // A user-requested inventory cannot be fulfilled by an in-flight state-only read.
-      return inventory && !account.discovering
+      return inventory && !account.forcingCapabilities
         ? account.flight.then(() => this.active(account) ? this.refresh(connectionId, true) : undefined)
         : account.flight;
     }
@@ -402,8 +429,9 @@ export class PartnerRuntime {
     clearTimeout(account.timer);
     const started = Date.now();
     const failureCount = account.failures;
-    account.discovering = inventory || !account.view.inventoryComplete || Date.now() - account.inventoryAt >= INVENTORY_INTERVAL;
-    account.flight = this.synchronize(account, account.discovering, failureCount).then(() => {
+    const discover = inventory || !account.view.inventoryComplete || Date.now() - account.inventoryAt >= INVENTORY_INTERVAL;
+    account.forcingCapabilities = inventory;
+    account.flight = this.synchronize(account, discover, inventory, failureCount).then(() => {
       if (!this.active(account) || failureCount !== account.failures) {
         return;
       }
@@ -419,13 +447,13 @@ export class PartnerRuntime {
         this.failure(account, error);
       }
     }).then(() => this.save).finally(() => {
-      delete account.discovering;
+      delete account.forcingCapabilities;
       delete account.flight;
     });
     return account.flight;
   }
 
-  private async synchronize(account: Account, discover: boolean, failureCount: number) {
+  private async synchronize(account: Account, discover: boolean, forceCapabilities: boolean, failureCount: number) {
     if (!account.inventoryAt && !account.view.devices.length) {
       const cached = (await this.restored).find(v => v.connectionId === account.config.id
         && v.linkedAccountId === account.config.linkedAccountId
@@ -442,7 +470,7 @@ export class PartnerRuntime {
     };
     guard();
     const seq = ++account.sequence;
-    const inventory = discover ? await this.inventory(account, guard) : undefined;
+    const inventory = discover ? await this.inventory(account, guard, forceCapabilities) : undefined;
     const rows = new Map<string, DeviceStateResponse>();
     for (const filter of filters(account.config.spaceIds)) {
       guard();
@@ -466,7 +494,7 @@ export class PartnerRuntime {
     }
   }
 
-  private async inventory(account: Account, guard: () => void) {
+  private async inventory(account: Account, guard: () => void, forceCapabilities: boolean) {
     const { client, config } = account;
     const linked = await client.listLinkedAccounts();
     if (!linked.some(a => a.id === config.linkedAccountId && a.status === 'AVAILABLE')) {
@@ -518,8 +546,31 @@ export class PartnerRuntime {
     const devices = [];
     for (const device of discovered.values()) {
       guard();
-      const descriptors = await client.listDeviceCapabilities(device.id);
-      devices.push({ device, descriptors, spaceIds: Array.from(membership.get(device.id) ?? []) });
+      const cached = account.capabilities.get(device.id);
+      const base = { device, spaceIds: Array.from(membership.get(device.id) ?? []) };
+      if (!forceCapabilities && cached && cached.expiresAt > Date.now()) {
+        devices.push({ ...base, descriptors: cached.descriptors, capabilityRefreshFailed: false });
+        continue;
+      }
+      try {
+        const descriptors = await client.listDeviceCapabilities(device.id);
+        guard();
+        account.capabilities.set(device.id, { descriptors, expiresAt: Date.now() + CAPABILITY_TTL });
+        devices.push({ ...base, descriptors, capabilityRefreshFailed: false });
+      } catch (error) {
+        guard();
+        if (error instanceof PartnerApiError && [401, 403, 429].includes(error.status)) {
+          throw error;
+        }
+        account.capabilities.delete(device.id);
+        const previous = account.view.devices.find(row => row.device.id === device.id);
+        devices.push({ ...base, descriptors: cached?.descriptors ?? previous?.descriptors ?? [], capabilityRefreshFailed: true });
+      }
+    }
+    for (const id of account.capabilities.keys()) {
+      if (!discovered.has(id)) {
+        account.capabilities.delete(id);
+      }
     }
     return { spaces, devices };
   }
@@ -532,7 +583,7 @@ export class PartnerRuntime {
     const previous = device.lastKnownReported ?? device.reported.filter(s => !s.readStatus);
     device.reported = mergeReport(previous, row?.reported ?? []);
     device.lastKnownReported = rememberReported(previous, device.reported);
-    device.available = !!row && !device.reported.some(s => s.onlineStatus?.online === false);
+    device.available = !device.capabilityRefreshFailed && !!row && !device.reported.some(s => s.onlineStatus?.online === false);
     device.lastPollAt = new Date().toISOString();
   }
 
@@ -542,7 +593,7 @@ export class PartnerRuntime {
     }
     const device = account.view.devices.find(d => d.device.id === deviceId);
     if (!this.active(account) || account.blockedUntil > Date.now() || account.view.status !== 'ready'
-      || !account.view.inventoryComplete || !device) {
+      || !account.view.inventoryComplete || !device || device.capabilityRefreshFailed) {
       throw new Error('Partners device is unavailable.');
     }
     return device;
@@ -556,6 +607,7 @@ export class PartnerRuntime {
     }
     const result = (account.queues.get(deviceId) ?? Promise.resolve()).catch(() => {}).then(async () => {
       const device = await this.authorizedDevice(account, deviceId, origin);
+      const lastDiagnostic = this.diagnostics.at(-1);
       try {
         const value = await task(account.client, device);
         if (!this.active(account) || this.options.authorize && !await this.options.authorize(account.config, deviceId, origin)) {
@@ -567,6 +619,11 @@ export class PartnerRuntime {
           this.failure(account, error);
         }
         throw error;
+      } finally {
+        if (this.diagnostics.at(-1) !== lastDiagnostic) {
+          this.persistSnapshot();
+          await this.save;
+        }
       }
     });
     account.queues.set(deviceId, result);

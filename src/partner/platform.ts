@@ -218,7 +218,8 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
         const owner: PublishedOwner = { connectionId: configured.id, linkedAccountId: configured.linkedAccountId,
           deviceId: row.device.id, scopeAtPublication: [...account.selectedSpaceIds] };
         // Restored state alone must not reserve an identity or publish a device for the first time.
-        if ((account.status !== 'ready' || !account.inventoryComplete) && !bindings.some(binding => sameIdentity(binding, owner))) {
+        if ((account.status !== 'ready' || !account.inventoryComplete || row.capabilityRefreshFailed)
+          && !bindings.some(binding => sameIdentity(binding, owner))) {
           continue;
         }
         try {

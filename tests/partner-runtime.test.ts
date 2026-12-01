@@ -41,6 +41,41 @@ describe('PartnerRuntime', () => {
     await runtime.stop();
     expect(await readFile(path.join(dir, 'hejhome/v4/runtime.json'), 'utf8')).not.toContain('secret-');
   });
+  it('reuses device capabilities during periodic discovery and refreshes them on demand', async () => {
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 16 * 60_000);
+    await runtime.refresh('A');
+    expect(a.listDeviceCapabilities).toHaveBeenCalledTimes(1);
+    expect(a.listSpaces).toHaveBeenCalledTimes(2);
+    await runtime.refresh('A', true);
+    expect(a.listDeviceCapabilities).toHaveBeenCalledTimes(2);
+    clock.mockReturnValue(now + 77 * 60_000);
+    await runtime.refresh('A');
+    expect(a.listDeviceCapabilities).toHaveBeenCalledTimes(3);
+    clock.mockRestore();
+  });
+
+  it('keeps other devices in the same account operational when capability lookup fails', async () => {
+    const devices = ['missing', 'same'].map(id => ({ id, name: id, linkedAccountId: 'A' }));
+    const rows = devices.map(d => ({ deviceId: d.id, reported: reported(false) }));
+    a.listDevices.mockImplementation(async () => devices);
+    a.listDeviceStates.mockResolvedValueOnce(rows);
+    a.listDeviceCapabilities.mockRejectedValueOnce(new PartnerApiError(404, 'DEVICE_NOT_FOUND'));
+    try {
+      await runtime.refresh('A', true);
+      const view = runtime.snapshot().accounts[0]!;
+      expect(view.status).toBe('ready');
+      expect(view.devices).toEqual([
+        expect.objectContaining({ capabilityRefreshFailed: true, available: false }),
+        expect.objectContaining({ capabilityRefreshFailed: false, available: true }),
+      ]);
+      expect((await runtime.control('A', 'same', [{ onOff: { on: true } }])).outcome).toBe('confirmed');
+      await expect(runtime.control('A', 'missing', [{ onOff: { on: true } }])).rejects.toThrow('unavailable');
+    } finally {
+      a.listDevices.mockImplementation(async () => [devices[1]!]);
+    }
+  });
+
   it('retains devices on partial discovery and isolates rate limits', async () => {
     a.listDevices.mockRejectedValueOnce(new PartnerApiError(429, 'RATE_LIMITED', 60000));
     await runtime.refresh('A', true);

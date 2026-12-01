@@ -1,3 +1,4 @@
+import { NumericInput } from './NumericInput';
 import { useState } from 'react';
 import { controlFieldRules, isPartnerFieldWritable, validateControl } from '../../../src/partner/runtime-validation.js';
 import type { CapabilityCommand, CapabilityDescriptor, CapabilityState } from '../../../src/partner/types.js';
@@ -142,40 +143,65 @@ function flattened(value: unknown, prefix = ''): Array<[string, string]> {
 function valueLabel(value: string, t: Translate) {
   return value === 'true' ? t('예', 'Yes') : value === 'false' ? t('아니요', 'No') : value;
 }
+function capabilityLabel(descriptor: CapabilityDescriptor, t: Translate) {
+  if (descriptor.instance === 'child_lock' && descriptor.type === 'toggle') {
+    return t('어린이 잠금', 'Child lock');
+  }
+  if (descriptor.instance === 'indicator' && descriptor.type === 'mode') {
+    return t('표시등 모드', 'Indicator mode');
+  }
+  return [title(descriptor.type, t), descriptor.instance].filter(Boolean).join(' · ');
+}
+
+function observationLabel(descriptor: CapabilityDescriptor, field: string, value: string, t: Translate) {
+  if (field === 'on' && (descriptor.type === 'onOff' || descriptor.type === 'toggle')) {
+    return value === 'true' ? t('켜짐', 'On') : t('꺼짐', 'Off');
+  }
+  if (descriptor.type === 'onlineStatus' && field === 'online') {
+    return value === 'true' ? t('온라인', 'Online') : t('오프라인', 'Offline');
+  }
+  if (descriptor.type === 'startUpOnOff' && value === 'PREVIOUS') {
+    return t('이전 상태 유지', 'Restore previous state');
+  }
+  return valueLabel(value, t);
+}
+
 export function Observations({ device }: { device: RuntimeDevice }) {
   const t = useT();
+  const reports = device.descriptors.flatMap((descriptor) => {
+    const report = reportFor(descriptor, device);
+    return report ? [{ descriptor, report }] : [];
+  });
+  if (!reports.length) {
+    return null;
+  }
   return (
-    <details>
+    <details className="dp-section dp-observations">
       <summary>{t('보고된 상태', 'Reported state')}</summary>
-      {!device.reported.length && <p className="muted">{t('보고된 값이 없습니다.', 'No reported values.')}</p>}
-      {device.descriptors.map((d) => {
-        const r = reportFor(d, device);
-        if (!r) {
-          return null;
-        }
-        return (
-          <section key={JSON.stringify([d.type, d.instance])}>
-            <h3>
-              {title(d.type, t)} {d.instance}
-            </h3>
-            {r.readStatus === 'UNAVAILABLE' ? (
-              <p>{t('확인 불가', 'Unavailable')}</p>
-            ) : (
-              <dl>
-                {flattened(capabilityValue(r, d.type)).map(([field, value]) => (
-                  <div className="line" key={field}>
-                    <dt>{fieldName(field, t)}</dt>
-                    <dd>{valueLabel(value, t)}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {(r.receivedAt || r.reportedAt) && (
-              <small className="muted">{new Date((r.receivedAt ?? r.reportedAt)!).toLocaleString()}</small>
-            )}
-          </section>
-        );
-      })}
+      <dl>
+        {reports.map(({ descriptor, report }) => {
+          const fields = flattened(capabilityValue(report, descriptor.type));
+          const stamp = report.receivedAt ?? report.reportedAt;
+          return (
+            <div key={JSON.stringify([descriptor.type, descriptor.instance])}>
+              <dt>
+                {capabilityLabel(descriptor, t)}
+                {stamp && <time dateTime={stamp}>{new Date(stamp).toLocaleString(t('ko-KR', 'en'))}</time>}
+              </dt>
+              <dd>
+                {report.readStatus === 'UNAVAILABLE'
+                  ? t('확인 불가', 'Unavailable')
+                  : fields.map(([field, value]) => (
+                    <span key={field}>
+                      {fields.length > 1 && <small>{fieldName(field, t)} </small>}
+                      {observationLabel(descriptor, field, value, t)}
+                    </span>
+                  ))}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
     </details>
   );
 }
@@ -269,16 +295,16 @@ export function Controls({ accountId, device, busy, write, run }: Props) {
   };
   return (
     <>
-      <details>
+      <details className="dp-section dp-controls surface-panel">
         <summary>{t('기기 제어', 'Device controls')}</summary>
         {quick.map((d) => {
-          const label = [title(d.type, t), d.instance].filter(Boolean).join(' '),
+          const label = capabilityLabel(d, t),
             report = reportFor(d, device);
           const value = report?.readStatus === 'UNAVAILABLE' ? undefined : at(capabilityValue(report, d.type), 'on');
           return (
-            <fieldset key={JSON.stringify([d.type, d.instance])}>
-              <legend>{label}</legend>
-              <div className="choice">
+            <div className="dp-control-row" key={JSON.stringify([d.type, d.instance])}>
+              <span>{label}</span>
+              <div className="choice dp-segment" role="group" aria-label={label}>
                 {[true, false].map((on) => (
                   <button
                     type="button"
@@ -296,10 +322,11 @@ export function Controls({ accountId, device, busy, write, run }: Props) {
                   </button>
                 ))}
               </div>
-            </fieldset>
+            </div>
           );
         })}
         <form
+          className="dp-advanced"
           onSubmit={(e) => {
             e.preventDefault();
             void send();
@@ -311,50 +338,62 @@ export function Controls({ accountId, device, busy, write, run }: Props) {
               return null;
             }
             return (
-              <fieldset key={JSON.stringify([d.type, d.instance])}>
-                <legend>
-                  {title(d.type, t)} {d.instance}
-                </legend>
+              <div className="dp-control-group" key={JSON.stringify([d.type, d.instance])}
+                role={fields.length > 1 ? 'group' : undefined}
+                aria-label={fields.length > 1 ? capabilityLabel(d, t) : undefined}
+              >
+                {fields.length > 1 && <p>{capabilityLabel(d, t)}</p>}
                 {fields.map((field) => {
                   const key = fieldKey(d, field),
                     options = valueOptions(d, field),
                     old = at(capabilityValue(reportFor(d, device), d.type), field);
                   const rule = controlFieldRules[d.type]?.[field];
                   const range = d.fieldRanges?.[field] ?? d.range ?? rule;
+                  const seconds = d.type === 'autoOffTimer' && field === 'timeoutSeconds';
+                  const label = seconds ? t('자동 꺼짐 (초)', 'Auto-off (seconds)')
+                    : fields.length === 1 ? capabilityLabel(d, t) : fieldName(field, t);
+                  const formatOption = (value: string) => d.type === 'startUpOnOff' && value === 'PREVIOUS'
+                    ? t('이전 상태 유지', 'Restore previous state')
+                    : valueLabel(value, t);
                   return (
-                    <label className="field" key={key}>
-                      {fieldName(field, t)}
+                    <label className="field dp-control-row" key={key}>
+                      <span>{label}</span>
                       {options ? (
                         <select value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
                           <option value="">
                             {old === undefined
                               ? t('선택', 'Choose')
-                              : t('현재', 'Current') + ' · ' + valueLabel(String(old), t)}
+                              : t('현재', 'Current') + ' · ' + formatOption(String(old))}
                           </option>
                           {options.map((o) => (
                             <option value={o} key={o}>
-                              {valueLabel(o, t)}
+                              {formatOption(o)}
                             </option>
                           ))}
                         </select>
-                      ) : (
+                      ) : rule?.type === 'string' ? (
                         <input
-                          type={rule?.type === 'string' ? 'text' : 'number'}
-                          min={range?.min}
-                          max={range?.max}
-                          step={d.fieldRanges?.[field]?.step ?? d.range?.step ?? (rule?.type === 'integer' ? 1 : 'any')}
+                          type="text"
                           placeholder={old === undefined ? '—' : String(old)}
                           value={draft[key] ?? ''}
                           onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                        />
+                      ) : (
+                        <NumericInput
+                          decimal={rule?.type === 'number'}
+                          signed={!seconds && (range?.min === undefined || range.min < 0)}
+                          placeholder={old === undefined ? '—' : String(old)}
+                          value={draft[key] ?? ''}
+                          onValueChange={(value) => setDraft({ ...draft, [key]: value })}
                         />
                       )}
                     </label>
                   );
                 })}
-              </fieldset>
+              </div>
             );
           })}
-          {advanced.length > 0 && (
+          {advanced.length > 0 && Object.values(draft).some(Boolean) && (
             <button className="primary" disabled={busy || !device.available || !Object.values(draft).some(Boolean)}>
               {t('제어 요청', 'Send control')}
             </button>

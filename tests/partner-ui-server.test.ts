@@ -167,3 +167,48 @@ test('migration refuses stale views both before and after live device verificati
   expect(verify).toHaveBeenCalledTimes(1);
   await expect(routes['/partner/migration']()).resolves.toMatchObject({ bindings: [] });
 });
+
+test('issue diagnostics match cached models and include only sanitized cloud outcomes', async () => {
+  const store = new PartnerAccountStore(host.storage);
+  await store.connect('initial', { apiKey: 'secret-key', linkedAccountId: 'owner' }, 'Private account');
+  const { accounts: [account] } = await store.load();
+  const { MigrationStore } = await import('../dist/partner/migration.js');
+  await new MigrationStore(host.storage).recordRestored('hap', {
+    displayName: 'Private room', UUID: 'secret-uuid',
+    context: { device: { id: 'secret-device', modelName: 'GKW-RC031', deviceType: 'RelayController' } },
+  });
+  const at = '2026-12-01T10:00:00.000Z';
+  const event = { at, route: 'devices/:device/control', method: 'POST', status: 429, durationMs: 37,
+    outcome: 'http-error', retryAfterMs: 1000, apiCode: 'secret-api-code', body: 'secret-key' };
+  await fs.writeFile(path.join(host.storage, 'hejhome/v4/runtime.json'), JSON.stringify({
+    diagnostics: [event, { ...event, route: 'devices/secret-device/state' }],
+    accounts: [{
+      connectionId: account!.id, linkedAccountId: 'owner', selectedSpaceIds: [], status: 'error', lastSuccessAt: at, errorStatus: 429,
+      devices: [{
+        device: { id: 'secret-device', name: 'Private home', linkedAccountId: 'owner' }, available: false,
+        lastPollAt: at, capabilityRefreshFailed: true,
+        descriptors: [{ type: 'onOff', instance: 'secret-instance' }, { type: 'secret-unknown-capability' }],
+      }, {
+        device: { id: 'secret-new-id', model: 'GKZ-MO021', linkedAccountId: 'owner' },
+        available: true, descriptors: [{ type: 'motionSensor' }],
+      }],
+    }],
+  }));
+  await fs.writeFile(path.join(host.storage, 'homebridge.log'), [
+    '[Hejhome] Partner platform startup failed.',
+    ...Array.from({ length: 55 }, () => '[Homebridge UI] [@chazepps/homebridge-hejhome] Incoming Request: /partner/state'),
+    '[Hejhome] Login private@domain.test key=secret-key',
+    '[Hejhome] Matter accessory update failed. secret-device',
+  ].join('\n'));
+  const { partnerRoutes } = await import('../homebridge-ui/server.js');
+  const report = await partnerRoutes(host.storage).routes['/partner/report']();
+  expect(report.accounts).toEqual([{ status: 'error', inventoryComplete: false, lastSuccessAt: at, httpStatus: 429 }]);
+  expect(report.devices).toMatchObject([
+    { account: 1, model: 'GKW-RC031', modelSource: 'legacy', type: 'RelayController', available: false,
+      lastPollAt: at, capabilityRefreshFailed: true, capabilities: ['onOff'] },
+    { account: 1, model: 'GKZ-MO021', modelSource: 'cloud', available: true, capabilities: ['motionSensor'] },
+  ]);
+  expect(report.logs).toEqual([at + ' · Cloud · POST · /v3/devices/:device/control · http-error · HTTP 429 · 37 ms · Retry-After 1000 ms']);
+  expect(report.warnings).toEqual(['Partner platform startup failed.']);
+  expect(JSON.stringify(report)).not.toMatch(/secret-|Private|private@|owner|\/partner\/state/);
+});

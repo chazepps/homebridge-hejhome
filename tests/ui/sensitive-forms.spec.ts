@@ -9,6 +9,7 @@ test('removing the account externally discards its key rotation form', async ({ 
   await page.setContent(fragment);
   await page.getByRole('button', { name: '계정', exact: true }).click();
   await page.getByRole('button', { name: /우리 집/ }).click();
+  await page.getByText('연결 관리', { exact: true }).click();
   await page.getByRole('button', { name: 'API 키 교체' }).click();
   await page.getByLabel('API 키', { exact: true }).fill('rotation-only');
   await page.evaluate(() => {

@@ -14,6 +14,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   └── settings.json
 ├── ARCHITECTURE.md
 ├── branding
+│   ├── hejhome-wordmark.svg
 │   ├── icon.png
 │   └── logo.png
 ├── config.schema.json
@@ -99,16 +100,29 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   │   ├── partner
 │   │   │   ├── Accounts.tsx
 │   │   │   ├── App.tsx
+│   │   │   ├── BackButton.tsx
 │   │   │   ├── BridgeSettings.tsx
 │   │   │   ├── Controls.tsx
 │   │   │   ├── DevicePresentation.tsx
+│   │   │   ├── devices-layout.css
 │   │   │   ├── Devices.tsx
 │   │   │   ├── Door.tsx
 │   │   │   ├── Estimates.tsx
 │   │   │   ├── host.ts
+│   │   │   ├── IssueReport.tsx
+│   │   │   ├── LanguageSetting.tsx
+│   │   │   ├── locales
+│   │   │   │   ├── ja.json
+│   │   │   │   ├── zh-Hans.json
+│   │   │   │   └── zh-Hant.json
+│   │   │   ├── localization.ts
 │   │   │   ├── Migration.tsx
 │   │   │   ├── model.ts
-│   │   │   └── ui.css
+│   │   │   ├── NumericInput.tsx
+│   │   │   ├── theme.css
+│   │   │   ├── ui.css
+│   │   │   ├── workspace.css
+│   │   │   └── WorkspaceNavigation.tsx
 │   │   └── styles.css
 │   └── tsconfig.json
 ├── LICENSE
@@ -154,6 +168,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── partner
 │   │   ├── accounts.ts
 │   │   ├── client.ts
+│   │   ├── diagnostics.ts
 │   │   ├── estimated-energy.ts
 │   │   ├── hap.ts
 │   │   ├── ir-buttons.ts
@@ -263,10 +278,13 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── session-diagnostics.test.ts
 │   ├── session-store.test.ts
 │   ├── ui
+│   │   ├── account-layout.spec.ts
 │   │   ├── devices.spec.ts
 │   │   ├── host-fixture.ts
 │   │   ├── partner.spec.ts
-│   │   └── sensitive-forms.spec.ts
+│   │   ├── sensitive-forms.spec.ts
+│   │   ├── state-refresh.spec.ts
+│   │   └── workspace-navigation.spec.ts
 │   └── ui-controller.test.ts
 ├── tools
 │   ├── automation

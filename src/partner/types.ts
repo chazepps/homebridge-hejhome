@@ -58,6 +58,8 @@ export interface Device {
   id: string;
   name: string;
   connection?: Connection;
+  modelName?: string;
+  model?: string;
   linkedAccountId: string;
 }
 

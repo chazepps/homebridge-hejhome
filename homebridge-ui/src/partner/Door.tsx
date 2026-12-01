@@ -321,7 +321,7 @@ export function Door({
           {logs?.length === 0 && <p>{t('기록이 없습니다.', 'No records.')}</p>}
           {logs?.map((l, i) => (
             <div className="line" key={i}>
-              <time>{new Date(l.occurredAt).toLocaleString()}</time>
+              <time>{new Date(l.occurredAt).toLocaleString(t('ko-KR', 'en'))}</time>
               <span>{'method' in l ? l.method : 'types' in l ? l.types?.join(', ') : '—'}</span>
             </div>
           ))}

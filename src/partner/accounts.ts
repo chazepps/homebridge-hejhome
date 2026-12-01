@@ -1,3 +1,4 @@
+import type { PartnerDiagnostic } from './diagnostics.js';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -228,12 +229,13 @@ export class PartnerAccountStore {
 
 export interface VerifiedAccount { apiKey: string; linkedAccountId: string; username?: string }
 
-export async function verifyPartnerKey(input: unknown, expectedId?: string): Promise<VerifiedAccount> {
+export async function verifyPartnerKey(input: unknown, expectedId?: string,
+  onDiagnostic?: (event: PartnerDiagnostic) => void): Promise<VerifiedAccount> {
   if (typeof input !== 'string' || !input.trim() || input.length > 4096 || /[\r\n]/.test(input)) {
     throw new PartnerSettingsError('유효한 API 키를 입력해 주세요.');
   }
   const apiKey = input.trim();
-  const accounts = await new PartnerClient(apiKey).listLinkedAccounts();
+  const accounts = await new PartnerClient(apiKey, onDiagnostic ? { onDiagnostic } : undefined).listLinkedAccounts();
   if (!accounts.length) {
     throw new PartnerSettingsError('파트너 포털에서 헤이홈 계정을 먼저 연결해 주세요.');
   }

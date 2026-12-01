@@ -6,7 +6,7 @@ const fragment = fs.readFileSync(new URL('../../homebridge-ui/public/index.html'
 async function open(page: Page, options: FixtureOptions = {}) {
   await page.evaluate(installUiHost, options);
   await page.setContent(fragment);
-  await expect(page.getByRole('button', { name: '계정', exact: true })).toBeVisible();
+  await expect(page.locator('#panel')).toBeVisible();
 }
 test('first account verifies before storing a key and creates a clean Homebridge platform', async ({ page }) => {
   await open(page, { empty: true });
@@ -33,6 +33,7 @@ test('rotation preserves the configured child bridge and polling uses account or
   await open(page, { configured: true });
   await page.getByRole('button', { name: '계정', exact: true }).click();
   await page.getByRole('button', { name: /우리 집/ }).click();
+  await page.getByText('연결 관리', { exact: true }).click();
   await page.getByRole('button', { name: 'API 키 교체' }).click();
   await page.getByLabel('API 키', { exact: true }).fill('replacement-for-tests');
   await page.getByRole('button', { name: '키 확인' }).click();
@@ -43,7 +44,7 @@ test('rotation preserves the configured child bridge and polling uses account or
   await page.getByText('계정 설정', { exact: true }).click();
   await page.getByLabel(/기본값 사용/).uncheck();
   await page.getByLabel(/상태 확인 간격/).fill('30');
-  await page.getByRole('button', { name: '간격 저장' }).click();
+  await page.getByRole('button', { name: '변경사항 저장' }).click();
   await expect.poll(() => page.evaluate(() => window.__partnerFixture.state.accounts[0]?.pollIntervalSeconds)).toBe(30);
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByLabel(/상태 확인 간격/).fill('90');
@@ -55,18 +56,27 @@ test('device zero watts, scoped control and preference persist through the host'
   await page.getByRole('button', { name: /거실 플러그/ }).click();
   await expect(page.getByText('0 W', { exact: true })).toBeVisible();
   await page.getByText('기기 제어', { exact: true }).click();
+  const detail = page.locator('.dp-detailhead');
+  const detailTop = () => detail.evaluate((element) => element.getBoundingClientRect().top + window.scrollY);
+  const before = await detailTop();
+  const toast = page.locator('.workspace-toast');
   await page.getByRole('button', { name: '켜기', exact: true }).click();
-  await expect(page.getByRole('status')).toContainText('아직 보고');
+  await expect(toast).toContainText('아직 보고');
+  await expect(toast).toHaveAttribute('data-tone', 'warning');
+  expect(await detailTop()).toBe(before);
   expect(await page.evaluate(() => window.__partnerFixture.calls.find((c) => c.route === '/partner/control')?.body)).toEqual(
     { revision: '1', accountId: 'home', deviceId: 'device', desired: [{ onOff: { on: true } }] },
   );
   await page.getByText('홈 앱에 표시', { exact: true }).click();
-  await page.getByRole('button', { name: '숨김' }).click();
+  await page.getByRole('combobox', { name: '연결 방식' }).selectOption('hidden');
   await page.getByRole('button', { name: '표시 설정 저장' }).click();
   await expect
     .poll(() => page.evaluate(() => window.__partnerFixture.state.preferences['["home","device"]']?.visibility))
     .toBe('hidden');
-  await page.getByRole('button', { name: '‹ 장치' }).click();
+  await expect(toast).toHaveText('표시 설정을 저장했습니다.');
+  await expect(toast).toHaveAttribute('data-tone', 'success');
+  expect(await detailTop()).toBe(before);
+  await page.getByRole('button', { name: '장치 목록으로' }).click();
   await expect(page.getByRole('button', { name: /거실 플러그/ })).toBeFocused();
 });
 test('mobile dark iframe fits and gives the account names a native keyboard focus', async ({ page }) => {
@@ -160,7 +170,7 @@ test('bridge options retain existing child bridge and migration config', async (
   await page.getByRole('button', { name: '설정', exact: true }).click();
   await page.getByText('브리지 옵션', { exact: true }).click();
   await page.getByRole('checkbox', { name: '적응형 조명' }).check();
-  await page.getByRole('combobox', { name: /Matter 표시/ }).selectOption('off');
+  await page.getByRole('radio', { name: '숨김' }).check();
   await page.getByRole('button', { name: '브리지 옵션 저장' }).click();
   await expect(page.getByRole('status')).toContainText('다시 시작');
   expect(await page.evaluate(() => window.__partnerFixture.blocks[0])).toEqual({
@@ -192,7 +202,7 @@ test('switching accounts drops a partially typed lock PIN even for identical dev
   await page.getByText('임시 비밀번호', { exact: true }).click();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await page.getByLabel(/새 비밀번호/).fill('654321');
-  await page.getByRole('button', { name: '‹ 장치' }).click();
+  await page.getByRole('button', { name: '장치 목록으로' }).click();
   await page.getByRole('button', { name: /부모님 도어락/ }).click();
   await page.getByText('임시 비밀번호', { exact: true }).click();
   await page.getByRole('button', { name: '발급', exact: true }).click();
@@ -281,4 +291,52 @@ test('unbound partner devices do not show a migration panel when no eligible leg
     (window.homebridge as unknown as EventTarget).dispatchEvent(new Event('partner-updated'));
   });
   await expectMigrationAbsent(page);
+});
+
+test('issue report opens an editable local draft with diagnostics', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: '지원', exact: true }).click();
+  await page.getByRole('button', { name: '이슈 리포트', exact: true }).click();
+  const draft = page.getByRole('textbox', { name: '이슈 초안' });
+  await expect(draft).toHaveValue(/### 문제[\s\S]*### 기기 정보[\s\S]*GKW-RC031[\s\S]*### 최근 Partners API 호출[\s\S]*GET · \/v3\/devices\/states · ok · HTTP 200/);
+  await draft.fill('수정한 문제 설명');
+  await expect(draft).toHaveValue('수정한 문제 설명');
+});
+
+test('account sync shows an in-button indicator, then a result toast without moving the content', async ({ page }) => {
+  await page.evaluate(installUiHost, { configured: true });
+  await page.evaluate(() => {
+    const original = window.homebridge.request;
+    window.homebridge.request = async (route, body) => {
+      if (route === '/partner/refresh') {
+        await new Promise<void>((resolve) => window.addEventListener('sync-fixture-released', () => resolve(), { once: true }));
+      }
+      return original(route, body);
+    };
+  });
+  await page.setContent(fragment);
+  await page.getByRole('button', { name: '계정', exact: true }).click();
+  await page.getByRole('button', { name: /우리 집/ }).click();
+  const sync = page.locator('button.account-sync');
+  const label = sync.locator('.sync-label');
+  const spinner = sync.locator('.sync-spinner');
+  await expect(label).toBeVisible();
+  const idle = (await sync.boundingBox())!;
+  await sync.click();
+  await expect(sync).toHaveAttribute('aria-busy', 'true');
+  await expect(sync).toHaveAccessibleName('동기화 중…');
+  await expect(spinner).toBeVisible();
+  await expect(label).toHaveCSS('visibility', 'hidden');
+  await expect(sync).toBeDisabled();
+  const loading = (await sync.boundingBox())!;
+  expect(loading).toEqual(idle);
+  const indicator = (await spinner.boundingBox())!;
+  expect(indicator.x + indicator.width / 2).toBeCloseTo(loading.x + loading.width / 2, 1);
+  expect(indicator.y + indicator.height / 2).toBeCloseTo(loading.y + loading.height / 2, 1);
+  await page.evaluate(() => window.dispatchEvent(new Event('sync-fixture-released')));
+  await expect(page.locator('.workspace-toast')).toHaveText('기기와 공간을 동기화했습니다.');
+  await expect(sync).toBeEnabled();
+  await expect(sync).toHaveAttribute('aria-busy', 'false');
+  await expect(label).toBeVisible();
+  await expect(spinner).toHaveCount(0);
 });
