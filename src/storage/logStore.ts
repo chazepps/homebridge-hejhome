@@ -17,6 +17,10 @@ export class LogStore {
     return this.logPath;
   }
 
+  flush(): Promise<void> {
+    return this.writeQueue;
+  }
+
   async append(level: LogLevel, event: string, data: unknown = {}): Promise<void> {
     const line = `${new Date().toISOString()} ${level.toUpperCase()} ${event} ${JSON.stringify(sanitizeForLog(data))}\n`;
     const write = this.writeQueue.then(async () => {

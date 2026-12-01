@@ -165,7 +165,7 @@ export class HejhomePlatform implements DynamicPlatformPlugin {
       for (const handler of this.sceneHandlers.values()) {
         handler.dispose();
       }
-      return Promise.all([this.commandServer.stop(), this.statusStore.flush(), this.powerEstimates.flush()])
+      return Promise.all([this.commandServer.stop(), this.statusStore.flush(), this.powerEstimates.flush(), this.logStore.flush()])
         .catch((error) => this.warn('runtime.status.failed', { error: String(error) }));
     });
   }
