@@ -1,6 +1,6 @@
 [한국어](README.md) · **English**
 
-<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="96" height="96" alt="Hejhome"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="240" alt="Hejhome"></p>
 
 # Hejhome for Homebridge
 
@@ -8,7 +8,7 @@ Use Hejhome lights, switches, plugs and sensors in Apple Home, Siri and home aut
 
 **The first public v4 alpha is `4.0.0-alpha.1`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Alpha release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-alpha.1) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
-## Will my devices work?
+## Device support and limitations
 
 Look up the **model number** on the product label or in the Hejhome app. Similar product names can have different support. The API lists supported devices in homes owned by the linked account. Devices shared with you as a member of another home are outside its scope. [Official device list](https://developers.goqual.com/#tag/지원-기기)
 

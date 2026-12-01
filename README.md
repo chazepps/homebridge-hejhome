@@ -1,6 +1,6 @@
 **한국어** · [English](README.en.md)
 
-<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="96" height="96" alt="헤이홈"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="240" alt="헤이홈"></p>
 
 # Homebridge 헤이홈
 
@@ -8,7 +8,7 @@
 
 **v4 첫 공개 알파는 `4.0.0-alpha.1`입니다.** v4는 헤이홈 파트너스 Open API를 사용합니다. 각 사용자가 자신의 헤이홈 계정을 파트너스에 연결하고 API 키를 발급받아야 합니다. **3.x를 사용 중이라면 업데이트 전에 아래 지원 범위와 이전 절차를 확인하세요.** [알파 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-alpha.1) · [npm 패키지](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
-## 내 기기를 쓸 수 있나요?
+## 지원 기기와 연동 한계
 
 제품 라벨이나 헤이홈 앱의 **모델 번호**를 기준으로 확인하세요. 이름이 비슷한 제품도 지원 여부가 다릅니다. API에는 연결한 계정이 소유한 집의 지원 기기가 표시됩니다. 다른 사람의 집에 구성원으로 초대받아 사용하는 기기는 조회 범위에서 제외됩니다. [고퀄 지원 기기 목록](https://developers.goqual.com/#tag/지원-기기)
 
