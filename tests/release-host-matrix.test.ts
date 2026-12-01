@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { candidateVersion, localNpmArgs, matrixCells, nodeVersionAllowed, selectCells } from '../tools/release/verify-host-matrix.mjs';
 
@@ -26,8 +27,8 @@ test('native Matter rejects Node 22.12 even when supplied through an override', 
 });
 
 test('candidate and npm installation arguments cannot drift into a global or wrong-channel install', () => {
-  const candidate = { name: '@chazepps/homebridge-hejhome', version: '3.0.0-beta.1', publishConfig: { tag: 'beta' } };
-  expect(candidateVersion(candidate)).toBe('3.0.0-beta.1');
+  const candidate = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  expect(candidateVersion(candidate)).toBe(candidate.version);
   expect(() => candidateVersion({ ...candidate, publishConfig: { tag: 'latest' } })).toThrow();
   expect(() => candidateVersion({ ...candidate, version: '2.1.0-beta.1' })).toThrow();
   expect(localNpmArgs('/tmp/isolated-cell', ['install', 'homebridge@2.4.0'])).toEqual([

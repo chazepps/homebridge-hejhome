@@ -1,6 +1,10 @@
 # Plans
 
-## Build Plan
+## Hejhome v4
+
+[파트너스 API v4 구현 계획 및 기능표](exec-plans/2026-12-01-v4-partners-openapi.md)에서 계정, 기기 제어, 도어락 관리, 호환성과 실기기 검증 범위를 추적합니다.
+
+## Historical v3 build plan
 
 1. Maintain official Homebridge dynamic platform gates.
 2. Keep login UI sequence locked by Playwright.

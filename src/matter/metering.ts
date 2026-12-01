@@ -1,3 +1,4 @@
+import { estimateAccuracy } from './estimateAccuracy.js';
 import type { MeterProfile, MeterSource } from '../features.js';
 import type { HejDevice } from '../types.js';
 import { MAX_POWER_ESTIMATE_WATTS, powerEstimateSupport, type EstimatedElectricalState } from '../runtime/powerEstimates.js';
@@ -52,9 +53,4 @@ export function estimateClusters(device: HejDevice, profiles: MeterProfile[], es
     electricalEnergyMeasurement: { cumulativeEnergyImported: estimate.cumulativeEnergyImported === null ? null : { energy: estimate.cumulativeEnergyImported },
       accuracy: estimateAccuracy(14, MAX_ESTIMATED_ENERGY_MWH) },
   };
-}
-
-function estimateAccuracy(measurementType: number, max: number) {
-  return { measurementType, measured: false, minMeasuredValue: 0, maxMeasuredValue: max,
-    accuracyRanges: [{ rangeMin: 0, rangeMax: max, fixedMax: max }] };
 }

@@ -1,5 +1,15 @@
 # Architecture
 
+## v4 Partners runtime
+
+Homebridge registers the dynamic platform in `src/partner/platform.ts`. The settings iframe talks to the plugin UI server. The server verifies API keys and stores account settings locally. Device writes go through a private local connection to the live platform so HomeKit, Matter and the device inspector share authorization, validation and command ordering.
+
+The runtime discovers linked accounts, spaces and capability descriptors through the official API. It polls batched reported states, confirms observable writes with a state read and keeps requests for different accounts isolated. HAP and Matter adapters translate the same reports. Explicit migration bindings protect the accessory identity of each adopted v3 device. See the [implementation plan and operation inventory](docs/exec-plans/2026-12-01-v4-partners-openapi.md).
+
+## Historical Square implementation
+
+The remaining sections describe the v3 architecture.
+
 ## Scope
 
 This plugin bridges Hejhome cloud devices into Homebridge as a dynamic platform. It owns authentication, session persistence, device discovery, accessory lifecycle, and realtime state updates.

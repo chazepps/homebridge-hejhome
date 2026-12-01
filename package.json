@@ -1,9 +1,9 @@
 {
   "name": "@chazepps/homebridge-hejhome",
   "displayName": "Hejhome",
-  "version": "3.2.0-beta.3",
+  "version": "4.0.0-beta.1",
   "private": false,
-  "description": "The Hejhome plugin allows you to access your Hejhome device(s) from HomeKit.",
+  "description": "Connect Hejhome devices to Apple Home and Matter through the Hejhome Partners Open API.",
   "author": {
     "name": "Chaz",
     "email": "chaz.epps@gmail.com",
@@ -51,25 +51,30 @@
   "main": "dist/index.js",
   "type": "module",
   "files": [
-    "dist",
-    "homebridge-ui",
+    "dist/index.js",
+    "dist/settings.js",
+    "dist/partner/*.js",
+    "dist/lighting/matterDimming.js",
+    "dist/matter/estimateAccuracy.js",
+    "dist/storage/estimatedEnergyStore.js",
+    "dist/storage/fileLock.js",
+    "dist/storage/deviceSnapshotStore.js",
+    "dist/discovery/scope.js",
+    "homebridge-ui/server.js",
+    "homebridge-ui/partner-migration.js",
+    "homebridge-ui/public/index.html",
     "branding",
     "config.schema.json",
     "README.md",
     "README.en.md",
-    "LICENSE",
-    "docs/product-specs/3.0-beta-guide.md",
-    "docs/product-specs/3.1-beta-guide.md",
-    "docs/product-specs/smart-automation-guide.md",
-    "tools/homebridge/patch-additive-matter-parts.mjs",
-    "tools/homebridge/additive-matter-parts-runtime.mjs"
+    "LICENSE"
   ],
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || ^26.0.0",
     "homebridge": "^2.4.0"
   },
   "scripts": {
-    "build": "rimraf ./dist && tsc && npm run build:ui",
+    "build": "rimraf ./dist && tsc -p tsconfig.build.json && npm run build:ui",
     "build:ui": "node tools/ui/build.mjs",
     "preview:ui": "node tools/ui/preview.mjs",
     "docs:generate": "node tools/docs/generate-project-structure.mjs",
@@ -85,11 +90,11 @@
     "test:ui": "playwright test",
     "typecheck": "tsc --noEmit && tsc --noEmit -p homebridge-ui/tsconfig.json",
     "verify": "npm run lint && npm run typecheck && npm run build && npm test && npm run test:ui && npm run docs:check",
-    "watch": "npm run build && npm link && nodemon"
+    "watch": "npm run build && npm link && nodemon",
+    "verify:package": "node tools/release/verify-local-package.mjs"
   },
   "dependencies": {
-    "@homebridge/plugin-ui-utils": "^2.2.6",
-    "mqtt": "^5.16.0"
+    "@homebridge/plugin-ui-utils": "^2.2.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -103,6 +108,7 @@
     "eslint": "^10.15.0",
     "homebridge": "^2.4.0",
     "homebridge-config-ui-x": "^5.30.1",
+    "mqtt": "^5.16.0",
     "nodemon": "^3.1.14",
     "react": "19.3.1",
     "react-dom": "19.3.1",

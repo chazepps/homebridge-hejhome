@@ -18,7 +18,7 @@
         "default": "Hejhome"
       },
       "auth": {
-        "title": "Hejhome Login State",
+        "title": "Square v3 login metadata (migration only)",
         "type": "object",
         "additionalProperties": false,
         "properties": {

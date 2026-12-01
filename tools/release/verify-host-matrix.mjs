@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { releaseChannel } from './channel.mjs';
 
-const pluginName = '@chazepps/homebridge-hejhome';
+const metadata = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+const pluginName = metadata.name;
 const nodeVersions = { 22: '22.13.0', 24: '24.4.1', 26: '26.10.0' };
 const hosts = { stable: '2.4.0', beta: '2.4.1-beta.11' };
 export const matrixCells = Object.freeze(Object.keys(nodeVersions).flatMap((major) =>
@@ -30,7 +31,7 @@ export function selectCells(only) {
   return selected;
 }
 
-export function candidateVersion(pkg, expected = '3.0.0-beta.1') {
+export function candidateVersion(pkg, expected = metadata.version) {
   assert.equal(pkg.name, pluginName, 'Unexpected plugin package name');
   assert.equal(pkg.version, expected, 'Tarball version differs from requested candidate');
   releaseChannel(pkg.version, `v${pkg.version}`, pkg.version, pkg.publishConfig?.tag);
@@ -43,7 +44,7 @@ export function nodeVersionAllowed(version, major) {
 }
 
 function parseArgs(argv) {
-  const options = { tarball: '', output: '', only: '', skipRollback: false, expectedVersion: '3.0.0-beta.1', latestVersion: '' };
+  const options = { tarball: '', output: '', only: '', skipRollback: false, expectedVersion: metadata.version, latestVersion: '' };
   for (const arg of argv) {
     if (arg === '--skip-rollback') {
       options.skipRollback = true;

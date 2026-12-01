@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - develop
       - codex/hejhome-v3-stable
       - codex/hejhome-3.0.0-beta
       - codex/hejhome-v3-verification-readiness
@@ -50,5 +51,5 @@ jobs:
       - name: Verify
         run: npm run verify
 
-      - name: Package dry run
-        run: npm pack --dry-run
+      - name: Exercise packed plugin on installed Homebridge
+        run: npm run verify:package

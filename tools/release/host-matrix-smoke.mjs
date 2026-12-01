@@ -12,7 +12,7 @@ import { MatterAccessoryCache } from './node_modules/homebridge/dist/matter/acce
 import { AccessoryManager } from './node_modules/homebridge/dist/matter/server/AccessoryManager.js';
 import { StateManager } from './node_modules/homebridge/dist/matter/server/StateManager.js';
 import { BehaviorRegistry, RegistryManager } from './node_modules/homebridge/dist/matter/behaviors/index.js';
-import { MatterAdapter } from './node_modules/@chazepps/homebridge-hejhome/dist/matter/adapter.js';
+import { PartnerMatterAdapter } from './node_modules/@chazepps/homebridge-hejhome/dist/partner/matter.js';
 
 const phase = Number(process.argv[2]);
 const dataDirectory = process.argv[3];
@@ -22,26 +22,17 @@ const pluginPackage = JSON.parse(await fs.readFile(path.join(currentDir, 'node_m
 const hostPackage = JSON.parse(await fs.readFile(path.join(currentDir, 'node_modules/homebridge/package.json'), 'utf8'));
 const stateFile = path.join(dataDirectory, 'identity.json');
 const uuid = (value) => createHash('sha256').update(value).digest('hex').slice(0, 32);
+const switched = instance => ({ type: 'onOff', access: 'READ_WRITE', writableFields: ['on'], ...(instance ? { instance } : {}) });
 const samples = [
-  ['relay', 'RelayController', { power1: true }],
-  ['switch', 'Switch3', { power1: true, power2: false, power3: true }],
-  ['strip', 'PowerStrip', { power1: true, power2: false, power3: false, power4: true }],
-  ['plug', 'Plug', { power: true }],
-  ['colour', 'LightRgbw5', { power: true, lightMode: 'COLOUR', brightness: 50, hsvColor: { hue: 120, saturation: 60, brightness: 50 } }],
-  ['white', 'LightWw1', { power: true, brightness: 50, temperature: 50 }],
-  ['curtain', 'Curtain', { percentState: 80, percentControl: 80 }],
-  ['motion', 'SensorMo', { motionDetected: true }],
-  ['contact', 'SensorDo', { doorOpened: false }],
-  ['climate', 'SensorTh', { temperature: 21.5, humidity: 45 }],
-  ['water', 'SensorWater2', { alarm: false }],
-  ['smoke', 'SensorSmoke3', { alarm: false }],
-  ['purifier', 'Airpurifier', { power: true, pm25: 25 }],
-  ['doorlock', 'ZigbeeDoorlock', { doorOpened: false }],
+  { deviceId: 'plug', capabilities: [switched(), { type: 'energyMeter', access: 'READ' }],
+    reported: [{ onOff: { on: false } }, { energyMeter: { powerWatts: 0, voltageVolts: 220, currentAmperes: 0 } }] },
+  { deviceId: 'switch', capabilities: [switched('1'), switched('2')],
+    reported: [{ instance: '1', onOff: { on: true } }, { instance: '2', onOff: { on: false } }] },
+  { deviceId: 'contact', capabilities: [{ type: 'contactSensor', access: 'READ' }], reported: [{ contactSensor: { open: true } }] },
 ];
-const devices = samples.map(([id, deviceType, deviceState]) => ({
-  id, deviceType, deviceState, name: id === 'switch' ? 'A'.repeat(64) : `Matrix ${id}`, modelName: `Matrix-${deviceType}`,
-}));
-const hiddenId = 'switch';
+const devices = samples.map(sample => ({ ...sample, connectionId: 'connection', linkedAccountId: 'owner', name: sample.deviceId,
+  reachable: true, uuid: uuid(JSON.stringify(['partner', sample.deviceId])) }));
+const [plug, multi, contact] = devices;
 const environment = new Environment(`hej-matrix-${phase}`, Environment.default);
 environment.set(StorageService, new MockStorageService(environment));
 const node = await ServerNode.create({ id: `matrix-${phase}`, environment });
@@ -78,10 +69,10 @@ const api = {
   updateAccessoryState: (...args) => stateManager.updateAccessoryState(...args),
   getAccessoryState: (...args) => Promise.resolve(stateManager.getAccessoryState(...args)),
 };
-const adapter = new MatterAdapter(api, async (id, requirements) => {
-  sends.push({ id, requirements });
-}, [],
-(error) => errors.push(String(error)), { purifier: { pm25Multiplier: 0.5 } });
+const adapter = new PartnerMatterAdapter(api, async (connectionId, deviceId, body) => {
+  sends.push({ connectionId, deviceId, body });
+  return { outcome: 'confirmed' };
+}, error => errors.push(String(error)));
 const typeByName = new Map();
 for (const [key, value] of Object.entries(deviceTypes)) {
   typeByName.set(key, value);
@@ -115,69 +106,50 @@ async function restoreCached() {
 try {
   await fs.mkdir(dataDirectory, { recursive: true });
   if (phase === 0) {
-    assert.equal(cache.getAllCached().length, 0, 'Initial phase must start without a cache');
-    await adapter.reconcile(devices);
+    assert.equal(cache.getAllCached().length, 0);
+    for (const device of devices) {
+      await adapter.upsert(device);
+    }
     assert.equal(accessories.size, devices.length);
-    const identity = Object.fromEntries(devices.map((device) => {
-      const id = uuid(`hejhome:matter:${device.id}`);
-      const accessory = accessories.get(id);
-      assert(accessory?.endpoint?.lifecycle.isReady, `Not ready: ${device.id}`);
-      assert.equal(accessory.endpoint.parts.size, accessory.parts?.length ?? 0);
-      return [device.id, { uuid: id, name: accessory.displayName, parts: (accessory.parts ?? []).map((part) => part.id) }];
-    }));
-    assert.equal(identity.switch.name.length, 32);
-    assert.deepEqual(identity.switch.parts, ['power1', 'power2', 'power3']);
-    assert.deepEqual(identity.purifier.parts, ['air-quality']);
-    assert.equal(stateManager.getAccessoryState(identity.purifier.uuid, 'pm25ConcentrationMeasurement', 'air-quality')?.measuredValue,
-      12.5);
-    const switchAccessory = accessories.get(identity.switch.uuid);
-    assert.deepEqual(switchAccessory.parts.map((part) => part.displayName),
-      [1, 2, 3].map((index) => `${identity.switch.name} ${index}`));
-    await behaviorRegistry.executeHandler(`${identity.switch.uuid}-part-power2`, 'onOff', 'on', {});
-    assert.deepEqual(sends, [{ id: 'switch', requirements: { power2: true } }]);
-    await fs.writeFile(stateFile, JSON.stringify(identity, null, 2));
+    const identity = devices.map(d => {
+      const accessory = accessories.get(d.uuid);
+      assert.ok(accessory.endpoint.lifecycle.isReady);
+      return { uuid: accessory.UUID, parts: (accessory.parts ?? []).map(p => p.id) };
+    });
+    assert.deepEqual(identity[1].parts, ['power1', 'power2']);
+    assert.equal(stateManager.getAccessoryState(plug.uuid, 'electricalPowerMeasurement')?.activePower, 0);
+    assert.equal(stateManager.getAccessoryState(contact.uuid, 'booleanState')?.stateValue, false);
+    await behaviorRegistry.executeHandler(multi.uuid + '-part-power2', 'onOff', 'on', {});
+    assert.deepEqual(sends, [{ connectionId: 'connection', deviceId: 'switch', body: { desired: [{ instance: '2', onOff: { on: true } }] } }]);
+    await fs.writeFile(stateFile, JSON.stringify(identity));
   } else if (phase === 1) {
-    const identity = JSON.parse(await fs.readFile(stateFile, 'utf8'));
     await restoreCached();
     assert.equal(accessories.size, devices.length);
-    const retained = accessories.get(identity.relay.uuid).endpoint;
-    await adapter.pruneHidden((id) => id !== hiddenId);
-    assert.equal(accessories.has(identity.switch.uuid), false, 'Explicit hidden setting did not remove cached switch');
-    assert.equal(accessories.size, devices.length - 1, 'Allowed cache was removed');
-    assert.equal(accessories.get(identity.relay.uuid).endpoint, retained, 'Allowed cache endpoint was rebuilt');
-    assert.equal(stateManager.getAccessoryState(identity.relay.uuid, 'bridgedDeviceBasicInformation')?.reachable, false);
-    assert.deepEqual(accessories.get(identity.purifier.uuid)?._parts?.map((part) => part.id), ['air-quality']);
-    assert.equal(sends.length, 0, 'Outage-only config change sent a vendor command');
+    const retained = accessories.get(plug.uuid).endpoint;
+    await adapter.unavailable(plug.uuid);
+    assert.equal(stateManager.getAccessoryState(plug.uuid, 'bridgedDeviceBasicInformation')?.reachable, false);
+    await adapter.remove(multi.uuid);
+    assert.equal(accessories.has(multi.uuid), false);
+    assert.equal(accessories.get(plug.uuid).endpoint, retained);
+    assert.equal(sends.length, 0);
   } else {
-    const identity = JSON.parse(await fs.readFile(stateFile, 'utf8'));
     await restoreCached();
     assert.equal(accessories.size, devices.length - 1);
-    const restoredEndpoints = new Map([...accessories].map(([id, accessory]) => [id, accessory.endpoint]));
-    await adapter.reconcile(devices);
-    assert.equal(accessories.size, devices.length);
-    for (const device of devices) {
-      const expected = identity[device.id];
-      const accessory = accessories.get(expected.uuid);
-      assert(accessory?.endpoint?.lifecycle.isReady, `Not ready after restore: ${device.id}`);
-      assert.equal(accessory.displayName, expected.name);
-      assert.deepEqual((accessory.parts ?? []).map((part) => part.id), expected.parts);
-      if (device.id !== hiddenId && device.id !== 'purifier') {
-        assert.equal(accessory.endpoint, restoredEndpoints.get(expected.uuid), `Endpoint identity changed: ${device.id}`);
-      }
+    const identity = JSON.parse(await fs.readFile(stateFile, 'utf8'));
+    for (const d of devices) {
+      await adapter.upsert(d);
+      const accessory = accessories.get(d.uuid);
+      assert.ok(accessory.endpoint.lifecycle.isReady);
+      const previous = identity.find(row => row.uuid === d.uuid);
+      assert.deepEqual((accessory.parts ?? []).map(p => p.id), previous.parts);
     }
-    // The installed Homebridge cache stores only child type name/code, so it
-    // restores the PM part without NumericMeasurement. Fresh discovery repairs it
-    // through unregister/register with the same logical UUID and stable part ID.
-    assert.notEqual(accessories.get(identity.purifier.uuid).endpoint, restoredEndpoints.get(identity.purifier.uuid));
-    const purifier = devices.find((device) => device.id === 'purifier');
-    await adapter.update({ ...purifier, deviceState: { ...purifier.deviceState, pm25: null } });
-    assert.equal(stateManager.getAccessoryState(identity.purifier.uuid, 'pm25ConcentrationMeasurement', 'air-quality')?.measuredValue,
-      null, 'PM2.5 part did not accept stale null after fresh discovery');
-    await adapter.update({ ...purifier, deviceState: { ...purifier.deviceState, pm25: 30 } });
-    assert.equal(stateManager.getAccessoryState(identity.purifier.uuid, 'pm25ConcentrationMeasurement', 'air-quality')?.measuredValue,
-      15, 'PM2.5 part did not recover after fresh discovery');
-    await adapter.pruneHidden(() => false);
-    assert.equal(accessories.size, 0, 'Global Matter opt-out did not remove cached endpoints');
+    await adapter.upsert({ ...plug, reported: [{ onOff: { on: true } }, { energyMeter: { powerWatts: 27.5 } }] });
+    assert.equal(stateManager.getAccessoryState(plug.uuid, 'electricalPowerMeasurement')?.activePower, 27500);
+    for (const d of devices) {
+      await adapter.remove(d.uuid);
+    }
+    assert.equal(accessories.size, 0);
+    assert.equal(sends.length, 0);
   }
   assert.deepEqual(errors, [], 'Matter adapter reported errors');
   await cache.save(accessories);
