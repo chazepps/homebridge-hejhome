@@ -136,8 +136,14 @@ test('unmatched legacy IDs require an explicit choice before registration', asyn
   });
   await page.setContent(fragment);
   await page.getByRole('button', { name: '설정', exact: true }).click();
-  await page.getByRole('combobox', { name: '확인할 장치' }).selectOption('["home","device"]');
-  await page.getByRole('combobox', { name: '액세서리 등록 방식' }).selectOption('legacy:legacy-1');
+  const target = page.getByRole('combobox', { name: '확인할 장치' });
+  const deviceLabel = target.getByRole('option', { name: /거실 플러그/ });
+  await expect(deviceLabel).not.toContainText('device');
+  await target.selectOption({ label: await deviceLabel.innerText() });
+  const registration = page.getByRole('combobox', { name: '액세서리 등록 방식' });
+  const previousLabel = registration.getByRole('option', { name: /구 플러그/ });
+  await expect(previousLabel).not.toContainText('legacy-1');
+  await registration.selectOption({ label: await previousLabel.innerText() });
   await expect(page.getByRole('button', { name: '등록', exact: true })).toBeDisabled();
   await page.getByRole('checkbox', { name: /등록 후 변경/ }).check();
   await page.getByRole('button', { name: '등록', exact: true }).click();
@@ -194,7 +200,7 @@ test('switching accounts drops a partially typed lock PIN even for identical dev
   expect(await page.evaluate(() => window.__partnerFixture.calls.some((c) => c.route === '/partner/door'))).toBe(false);
 });
 
-test('automatic binding appears without reloading unchanged migration decisions', async ({ page }) => {
+test('automatic binding hides completed migration, including leftover legacy devices, without reloading unchanged decisions', async ({ page }) => {
   await page.evaluate(installUiHost, { configured: true });
   await page.evaluate(() => {
     const fixture = window.__partnerFixture;
@@ -204,7 +210,10 @@ test('automatic binding appears without reloading unchanged migration decisions'
       if (path === '/partner/migration') {
         fixture.calls.push({ route: path, body: {} });
         return {
-          legacy: [{ kind: 'device', eligible: true, id: 'device', name: '이전 플러그' }],
+          legacy: [
+            { kind: 'device', eligible: true, id: 'device', name: '이전 플러그' },
+            { kind: 'device', eligible: true, id: 'extra', name: '남은 이전 장치' },
+          ],
           bindings:
             fixture.state.migrationRevision === 'after'
               ? [{ connectionId: 'home', linkedAccountId: 'owner', deviceId: 'device', legacyId: 'device' }]
@@ -221,9 +230,8 @@ test('automatic binding appears without reloading unchanged migration decisions'
     window.__partnerFixture.state.migrationRevision = 'after';
     (window.homebridge as unknown as EventTarget).dispatchEvent(new Event('partner-updated'));
   });
-  await expect(page.getByText(/기존 액세서리 연결/)).toBeVisible();
-  await expect(page.locator('details').filter({ has: page.getByText(/등록된 장치/) })).toContainText('거실 플러그');
   await expect(page.getByRole('combobox', { name: '확인할 장치' })).toHaveCount(0);
+  await expectMigrationAbsent(page);
   await page.evaluate(() => {
     window.__partnerFixture.state.runtime.accounts[0]!.lastSuccessAt = new Date().toISOString();
     (window.homebridge as unknown as EventTarget).dispatchEvent(new Event('partner-updated'));
@@ -234,4 +242,43 @@ test('automatic binding appears without reloading unchanged migration decisions'
   expect(
     await page.evaluate(() => window.__partnerFixture.calls.filter((c) => c.route === '/partner/migration').length),
   ).toBe(2);
+});
+
+async function expectMigrationAbsent(page: Page) {
+  await expect(page.getByRole('heading', { name: '기존 액세서리 이전' })).toHaveCount(0);
+  await expect(page.getByText(/등록된 장치|이전 버전의 기기·장면|기존 액세서리 연결/)).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: '확인할 장치' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: '액세서리 등록 방식' })).toHaveCount(0);
+}
+
+test('unbound partner devices do not show a migration panel when no eligible legacy candidates remain', async ({ page }) => {
+  await page.evaluate(installUiHost, { configured: true });
+  await page.evaluate(() => {
+    const fixture = window.__partnerFixture;
+    fixture.state.migrationRevision = 'eligible';
+    const original = window.homebridge.request;
+    window.homebridge.request = async (path, body) => {
+      if (path !== '/partner/migration') {
+        return original(path, body);
+      }
+      fixture.calls.push({ route: path, body: {} });
+      return {
+        legacy: [
+          { kind: 'device', eligible: true, id: 'old', name: '이전 조명' },
+          { kind: 'scene', eligible: false, id: 'scene', name: '이전 장면' },
+        ],
+        bindings: fixture.state.migrationRevision === 'claimed'
+          ? [{ connectionId: 'home', linkedAccountId: 'owner', deviceId: 'another-device', legacyId: 'old' }]
+          : [],
+      };
+    };
+  });
+  await page.setContent(fragment);
+  await page.getByRole('button', { name: '설정', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: '확인할 장치' })).toBeVisible();
+  await page.evaluate(() => {
+    window.__partnerFixture.state.migrationRevision = 'claimed';
+    (window.homebridge as unknown as EventTarget).dispatchEvent(new Event('partner-updated'));
+  });
+  await expectMigrationAbsent(page);
 });

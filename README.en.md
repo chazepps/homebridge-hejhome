@@ -19,9 +19,9 @@ Repeat these steps for other accounts. To rotate a key, verify the new one on th
 
 Before upgrading, download a complete copy of your Homebridge configuration and accessory cache through the Homebridge administration UI. Record your installed plugin version. Connect your accounts again with their Partners API keys. Square credentials cannot be converted into Partners keys.
 
-Connect the partner accounts that own your existing devices, then open **Settings → Migrate existing accessories**. Once discovery is complete across your connections and verifies that exactly one account owns an available device with the same ID as an eligible v3 accessory, v4 automatically reuses its HomeKit and Matter identifiers. Existing registration choices are preserved.
+Connect the partner accounts that own your existing devices. Once discovery is complete across your connections and verifies that exactly one account owns an available device with the same ID as an eligible v3 accessory, v4 automatically reuses its HomeKit and Matter identifiers. Existing registration choices are preserved.
 
-For **Devices to review**, check the home, room and physical device before choosing an existing accessory. Names alone do not establish a match. **Register as new** creates a separate accessory, so check its room assignments and automations. Devices and scenes unavailable through the Partners API cannot migrate automatically.
+**Settings → Migrate existing accessories** appears only when a device needs a manual choice. Check the home, room and physical device before choosing an existing accessory. Names alone do not establish a match. **Register as new** creates a separate accessory, so check its room assignments and automations. Devices and scenes unavailable through the Partners API cannot migrate automatically.
 
 GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Restoring an older plugin and its saved configuration still depends on Square for v3 cloud operations. [Service notice](https://hej.life/board/free/read.html?board_no=1&no=131487) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
 
