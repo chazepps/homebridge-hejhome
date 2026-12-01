@@ -38,11 +38,11 @@ Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 2
 
 ## Upgrading from v3
 
-1. Download a **full Homebridge backup, including the configuration and accessory cache**, before upgrading. Record the installed plugin version.
+1. Before upgrading, use Homebridge to download a **full copy of the configuration and accessory cache**. Record the installed plugin version.
 2. Install v4 and link the accounts that own your existing devices. Once inventory is complete, the plugin reuses HomeKit and Matter identities for available devices with an exact ID match and a single verified owner.
 3. **Settings → Migrate existing accessories** appears when a device needs a manual choice. Check the home, room and physical device before linking it. **Register as new** creates a new identity. Check room assignments, scenes and automations in Apple Home before removing an old accessory.
 
-To roll back, install the recorded v3 version and restore the pre-upgrade Homebridge backup if needed. GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Cloud features in older plugin versions depend on Square’s availability. [Service notice](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
+To roll back, install the recorded v3 version and restore the copy saved before upgrading if needed. GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Cloud features in older plugin versions depend on Square’s availability. [Service notice](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
 
 ## Updates and troubleshooting
 
