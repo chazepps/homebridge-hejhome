@@ -28,7 +28,7 @@ export function Migration({ data, write, busy }: { data: Snapshot } & Actions) {
     return () => {
       active = false;
     };
-  }, [version, data.revision, data.migrationRevision]);
+  }, [version]);
   if (error) {
     return (
       <p role="alert">

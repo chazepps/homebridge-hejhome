@@ -47,7 +47,7 @@ export function partnerRatedPower(row: RuntimeDevice, spec: PartnerPowerSpec): n
 
 interface Sample {
   observed: number;
-  power: number;
+  power: number | null;
   intervalMs: number;
 }
 
@@ -108,7 +108,13 @@ export class PartnerEstimatedEnergy {
         account.totals[id] = 0;
         account.dirty = true;
       }
-      this.anchors.set(key, { observed, power, intervalMs });
+      if (previous && (delta < 0 || (delta === 0 && previous.power !== power))) {
+        // Preserve the high-water timestamp. A wall-clock rollback, or a changed rating applied
+        // to the same observation, must not make an already counted interval count again.
+        this.anchors.set(key, { ...previous, power: null });
+      } else {
+        this.anchors.set(key, { observed, power, intervalMs });
+      }
     }
     const total = account.totals[id];
     return { activePower: power, cumulativeEnergyImported: total === undefined ? null : Math.floor(total) };

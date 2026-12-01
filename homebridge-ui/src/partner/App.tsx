@@ -192,7 +192,7 @@ export function App() {
                 save={(pollIntervalSeconds) => write('settings', { pollIntervalSeconds })}
               />
               <BridgeSettings {...actions} />
-              <Migration {...actions} data={data} />
+              <Migration key={JSON.stringify([data.revision, data.migrationRevision])} {...actions} data={data} />
             </>
           )}
         </main>

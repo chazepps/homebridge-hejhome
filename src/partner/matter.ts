@@ -10,6 +10,7 @@ import type { CapabilityCommand, CapabilityDescriptor, CapabilityState, ControlR
 
 export interface PartnerMatterDevice extends RemotePreferences {
   uuid: string;
+  scopeAtPublication?: string[];
   connectionId: string;
   deviceId: string;
   name: string;
@@ -265,7 +266,7 @@ function sensorEndpoint(api: MatterAPI, d: PartnerMatterDevice, c: CapabilityDes
   }
 }
 
-function thermostatEndpoint(api: MatterAPI, d: PartnerMatterDevice, target: CapabilityDescriptor, send: Send): Part | null {
+function thermostatEndpoint(api: MatterAPI, d: PartnerMatterDevice, target: CapabilityDescriptor, current: Current, send: Send): Part | null {
   const instance = target.instance;
   const alone = (type: string) => d.capabilities.find(c => c.type === type && c.instance === instance && c.access !== 'WRITE');
   const mode = writable(d, 'mode', 'current', instance);
@@ -305,6 +306,9 @@ function thermostatEndpoint(api: MatterAPI, d: PartnerMatterDevice, target: Capa
     if (!finite(hundredths, min, max)) {
       throw new api.status.ConstraintError('Temperature outside supported range.');
     }
+    if (scaled(reported(current(), 'targetTemperature', instance)?.celsius, range.min!, range.max!, 100) === hundredths) {
+      return;
+    }
     await send([{ ...withInstance(instance), targetTemperature: { celsius: hundredths / 100 } }]);
   };
   return { id: key('thermostat', instance), deviceType: thermostat, clusters: { thermostat: state }, handlers: { thermostat: {
@@ -313,6 +317,9 @@ function thermostatEndpoint(api: MatterAPI, d: PartnerMatterDevice, target: Capa
       const raw = selected && values.get(selected[0]);
       if (!raw) {
         throw new api.status.ConstraintError('Unsupported operating mode.');
+      }
+      if (reported(current(), 'mode', instance)?.current === raw) {
+        return;
       }
       await send([{ ...withInstance(instance), mode:{ current: raw } }]);
     },
@@ -341,12 +348,17 @@ function fanEndpoint(api: MatterAPI, d: PartnerMatterDevice, channel: Capability
       throw new api.status.ConstraintError('Invalid fan speed.');
     }
     const onNow = reported(current(), 'onOff', instance)?.on;
+    const levelNow = reported(current(), 'fanSpeed', instance)?.numeric;
+    const speedRequested = Math.max(1, Math.round(value * max / 100));
+    if ((value === 0 && onNow === false) || (value > 0 && onNow && levelNow === speedRequested)) {
+      return;
+    }
     const desired: CapabilityCommand[] = [];
     if (value === 0 || !onNow) {
       desired.push({ ...scope,onOff:{ on:value>0 } });
     }
     if (value > 0) {
-      desired.push({ ...scope,fanSpeed:{ numeric:Math.max(1,Math.round(value*max/100)) } });
+      desired.push({ ...scope,fanSpeed:{ numeric:speedRequested } });
     }
     await send(desired);
   };
@@ -357,6 +369,16 @@ function fanEndpoint(api: MatterAPI, d: PartnerMatterDevice, channel: Capability
     fanModeChange:async ({ fanMode })=>{
       if (fanMode < 0 || fanMode > 3) {
         throw new api.status.ConstraintError('Unsupported fan mode.');
+      }
+      const latest = current();
+      const onNow = reported(latest, 'onOff', instance)?.on;
+      const levelNow = reported(latest, 'fanSpeed', instance)?.numeric;
+      // Homebridge calls this handler for externally reported attributes too.
+      if (onNow === false && fanMode === 0) {
+        return;
+      }
+      if (onNow && finite(levelNow, 1, max) && fanMode === Math.ceil(Math.round(levelNow * 100 / max) * 3 / 100)) {
+        return;
       }
       await writeSpeed(Math.round(fanMode*100/3));
     },
@@ -405,7 +427,7 @@ export function createPartnerMatterAccessory(api: MatterAPI, d: PartnerMatterDev
     return null;
   }
   const thermostats = d.capabilities.filter(c => c.type === 'targetTemperature').flatMap(c => {
-    const endpoint = thermostatEndpoint(api, d, c, send);
+    const endpoint = thermostatEndpoint(api, d, c, current, send);
     return endpoint ? [{ instance: c.instance, endpoint }] : [];
   });
   parts.push(...thermostats.map(t => t.endpoint));
@@ -473,7 +495,8 @@ export function createPartnerMatterAccessory(api: MatterAPI, d: PartnerMatterDev
   }
   return {
     UUID: d.uuid, serialNumber: d.uuid, displayName: label(d.name, 32),
-    manufacturer: 'Hejhome', model: 'Hejhome', context: { partner: identityOf(d) },
+    manufacturer: 'Hejhome', model: 'Hejhome',
+    context: { partner: { ...identityOf(d), ...(d.scopeAtPublication ? { scopeAtPublication: [...d.scopeAtPublication] } : {}) } },
     deviceType: parent?.deviceType ?? (parts.length ? api.deviceTypes.BridgedNode : api.deviceTypes.ElectricalSensor), clusters,
     ...(parent?.handlers ? { handlers: parent.handlers } : {}),
     ...(!single && parts.length ? { parts } : {}),
@@ -495,6 +518,7 @@ function sameOwner(value: unknown, device: PartnerMatterDevice): boolean {
 export class PartnerMatterAdapter {
   private readonly restored = new Map<string, MatterAccessory>();
   private readonly active = new Map<string, string>();
+  private readonly latestHandlers = new Map<string, MatterAccessory>();
   private readonly pulses = new Map<string, { pending: Promise<void>; reset?: ReturnType<typeof setTimeout> }>();
   private readonly registering = new Map<string, string>();
   private readonly settlements = new Map<string, ReturnType<typeof setImmediate>>();
@@ -551,7 +575,7 @@ export class PartnerMatterAdapter {
       if (!snapshot || this.generations.get(uuid) !== generation) {
         return;
       }
-      const accessory = createPartnerMatterAccessory(this.api, snapshot, current, async (desired) => {
+      const latestDefinition = createPartnerMatterAccessory(this.api, snapshot, current, async (desired) => {
         if (!current().reachable) {
           throw new this.api.status.Failure('Device is unavailable.');
         }
@@ -591,11 +615,14 @@ export class PartnerMatterAdapter {
         }
         return dimmer;
       }, this.command ? (id, button) => this.press(uuid, current, id, button) : undefined, this.nativeToggle);
-      if (!accessory) {
+      if (!latestDefinition) {
+        this.latestHandlers.delete(uuid);
         await this.markUnavailable(uuid);
         return;
       }
-      const signature = topology(accessory);
+      this.latestHandlers.set(uuid, latestDefinition);
+      const signature = topology(latestDefinition);
+      const accessory = this.withLiveHandlers(latestDefinition, generation!);
       const previous = this.restored.get(uuid);
       if (previous && this.active.has(uuid) && this.active.get(uuid) !== signature) {
         // The host refuses registration over a live UUID, and structural changes
@@ -623,16 +650,51 @@ export class PartnerMatterAdapter {
         }
         await this.waitForEndpoint(uuid, true);
         this.registering.delete(uuid);
-      } else if (labelsChanged(previous, accessory)) {
+      } else if (labelsChanged(previous, accessory) || JSON.stringify(previous?.context.partner) !== JSON.stringify(accessory.context.partner)) {
         await this.api.updatePlatformAccessories([accessory]);
       }
       this.active.set(uuid, signature);
       this.restored.set(uuid, accessory);
+      const bridgeInfo = accessory.clusters?.bridgedDeviceBasicInformation;
+      if (bridgeInfo?.reachable === false) {
+        // Setting cached fan/thermostat attributes while offline also triggers host
+        // command callbacks. Only publish reachability until observation resumes.
+        await this.report(uuid, { bridgedDeviceBasicInformation: bridgeInfo });
+        return;
+      }
       await this.report(uuid, accessory.clusters ?? {});
       for (const part of accessory.parts ?? []) {
         await this.report(uuid, part.clusters, part.id);
       }
     });
+  }
+
+  /** Homebridge keeps the original handler references for an already registered endpoint. */
+  private withLiveHandlers(accessory: MatterAccessory, generation: symbol): MatterAccessory {
+    const routed = (handlers: Handlers, partId?: string): Handlers => {
+      const result: Handlers = {};
+      for (const [cluster, commands] of Object.entries(handlers)) {
+        const group: NonNullable<Handlers[string]> = {};
+        for (const name of Object.keys(commands)) {
+          group[name] = async (args: unknown, context) => {
+            const latest = this.latestHandlers.get(accessory.UUID);
+            const endpoint = partId === undefined ? latest : latest?.parts?.find(part => part.id === partId);
+            const run = endpoint?.handlers?.[cluster]?.[name];
+            if (!run || this.generations.get(accessory.UUID) !== generation || !this.snapshots.get(accessory.UUID)?.reachable) {
+              throw new this.api.status.Failure('Matter action is unavailable.');
+            }
+            return run(args, context);
+          };
+        }
+        result[cluster] = group;
+      }
+      return result;
+    };
+    return {
+      ...accessory,
+      ...(accessory.handlers ? { handlers: routed(accessory.handlers) } : {}),
+      ...(accessory.parts ? { parts: accessory.parts.map(p => p.handlers ? { ...p, handlers: routed(p.handlers, p.id) } : p) } : {}),
+    };
   }
 
   private async press(uuid: string, current: Current, id: string, button: IrButton): Promise<void> {
@@ -769,6 +831,7 @@ export class PartnerMatterAdapter {
     clearTimeout(this.delayedEnergy.get(uuid));
     this.delayedEnergy.delete(uuid);
     this.lastEnergyAt.delete(uuid);
+    this.latestHandlers.delete(uuid);
     this.generations.delete(uuid);
     this.snapshots.delete(uuid);
     return this.enqueue(async () => {
@@ -801,6 +864,7 @@ export class PartnerMatterAdapter {
     }
     this.delayedEnergy.clear();
     this.lastEnergyAt.clear();
+    this.latestHandlers.clear();
     this.generations.clear();
     this.snapshots.clear();
   }

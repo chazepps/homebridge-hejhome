@@ -94,6 +94,20 @@ function timestamp(state: CapabilityState, field: string, clock: 'received' | 'r
   return value === undefined ? undefined : Date.parse(value);
 }
 
+// Combining fields from two snapshots requires explicit clocks for the fields that kept the original aggregate time.
+function retainFieldClocks(result: CapabilityState, currentFields: Record<string, unknown>, field: string, prior: CapabilityState) {
+  for (const [map, aggregate] of [['fieldReceivedAt', 'receivedAt'], ['fieldReportedAt', 'reportedAt']] as const) {
+    const clock = result[aggregate];
+    result[map] ??= Object.fromEntries(leaves(currentFields).flatMap(([f]) => clock ? [[f, clock]] : []));
+    const stamp = prior[map] ? prior[map][field] : prior[aggregate];
+    if (stamp) {
+      result[map][field] = stamp;
+    } else {
+      delete result[map][field];
+    }
+  }
+}
+
 // A newer HTTP read can contain an older field from the device. Compare values in the same clock domain.
 function mergeReport(previous: CapabilityState[], incoming: CapabilityState[]): CapabilityState[] {
   return incoming.map(item => {
@@ -125,17 +139,48 @@ function mergeReport(previous: CapabilityState[], incoming: CapabilityState[]): 
       if (record(target)) {
         target[leaf] = old;
       }
-      const r = prior.fieldReceivedAt?.[field] ?? prior.receivedAt;
-      const p = prior.fieldReportedAt?.[field] ?? prior.reportedAt;
-      if (r) {
-        (next.fieldReceivedAt ??= {})[field] = r;
-      }
-      if (p) {
-        (next.fieldReportedAt ??= {})[field] = p;
-      }
+      retainFieldClocks(next, value, field, prior);
     }
     return next;
   });
+}
+
+// Remember observed fields across omissions without publishing omitted values as current.
+function rememberReported(history: CapabilityState[], reports: CapabilityState[]): CapabilityState[] {
+  const known = new Map(history.map(item => [JSON.stringify([stateType(item), item.instance]), item]));
+  for (const item of reports) {
+    const type = stateType(item);
+    const value = type && valueAt(item, type);
+    if (item.readStatus || !type || !record(value) || !Object.keys(value).length) {
+      continue;
+    }
+    const key = JSON.stringify([type, item.instance]);
+    const prior = known.get(key);
+    const saved = prior && valueAt(prior, type);
+    if (!record(saved) || !prior) {
+      known.set(key, item);
+      continue;
+    }
+    const result = structuredClone(item);
+    for (const [field, old] of leaves(saved)) {
+      if (valueAt(value, field) !== undefined) {
+        continue;
+      }
+      let target = valueAt(result, type) as Record<string, unknown>;
+      const parts = field.split('.');
+      const leaf = parts.pop()!;
+      for (const part of parts) {
+        if (!record(target[part])) {
+          target[part] = {};
+        }
+        target = target[part] as Record<string, unknown>;
+      }
+      target[leaf] = old;
+      retainFieldClocks(result, value, field, prior);
+    }
+    known.set(key, result);
+  }
+  return [...known.values()];
 }
 
 // A query returning the previously cached target is not evidence of a new device report.
@@ -303,10 +348,17 @@ export class PartnerRuntime {
     clearTimeout(account.timer);
     const next = Math.max(Date.now() + Math.max(0, waitMs), account.blockedUntil);
     account.view.nextAttemptAt = new Date(next).toISOString();
-    account.timer = setTimeout(() => {
-      void this.refresh(account.config.id).catch(() => {});
+    const timer = setTimeout(() => {
+      // A failure on the command path can start a retry timer while an old poll is still settling.
+      // Joining that poll would consume the only timer. Start a new poll once it has actually finished.
+      void Promise.resolve(account.flight).then(() => {
+        if (this.active(account) && account.timer === timer) {
+          return this.refresh(account.config.id);
+        }
+      }).catch(() => {});
     }, Math.max(0, Math.min(next - Date.now(), 2_147_483_647)));
-    account.timer.unref();
+    account.timer = timer;
+    timer.unref();
   }
 
   private failure(account: Account, error: unknown) {
@@ -477,11 +529,9 @@ export class PartnerRuntime {
       return;
     }
     account.orders.set(device.device.id, seq);
-    const previous = device.reported.filter(s => !s.readStatus && stateType(s));
-    if (previous.length) {
-      device.lastKnownReported = previous;
-    }
-    device.reported = mergeReport(previous.length ? previous : device.lastKnownReported ?? [], row?.reported ?? []);
+    const previous = device.lastKnownReported ?? device.reported.filter(s => !s.readStatus);
+    device.reported = mergeReport(previous, row?.reported ?? []);
+    device.lastKnownReported = rememberReported(previous, device.reported);
     device.available = !!row && !device.reported.some(s => s.onlineStatus?.online === false);
     device.lastPollAt = new Date().toISOString();
   }

@@ -234,18 +234,26 @@ function thermostat(scope: Descriptor[]): Facet | undefined {
     return;
   }
   const modes = ['off', 'heat', 'cool', 'auto'];
-  const allowed = modes.filter((v) => mode.values?.includes(v));
+  const wireModes = new Map<string, string>();
+  for (const raw of mode.values ?? []) {
+    const normalized = raw.toLowerCase();
+    if (modes.includes(normalized) && !wireModes.has(normalized)) {
+      wireModes.set(normalized, raw);
+    }
+  }
+  const allowed = modes.filter(value => wireModes.has(value));
   const range = fieldRange(target, 'celsius');
   if (!allowed.length || range?.min === undefined || range.max === undefined || range.min >= range.max) {
     return;
   }
   const choice = binding(mode, 'TargetHeatingCoolingState', 'current', (v) =>
-    typeof v === 'string' && allowed.includes(v) ? modes.indexOf(v) : undefined,
+    typeof v === 'string' && mode.values?.includes(v) && allowed.includes(v.toLowerCase()) ? modes.indexOf(v.toLowerCase()) : undefined,
   );
   choice.props = { validValues: allowed.map((v) => modes.indexOf(v)) };
   choice.write = (v) => {
     const m = typeof v === 'number' ? modes[v] : undefined;
-    return m && allowed.includes(m) ? { ...instancePart(mode), mode: { current: m } } : undefined;
+    const raw = m === undefined ? undefined : wireModes.get(m);
+    return raw === undefined ? undefined : { ...instancePart(mode), mode: { current: raw } };
   };
   const setpoint = binding(target, 'TargetTemperature', 'celsius', scalarNumber);
   setpoint.props = { minValue: range.min, maxValue: range.max, minStep: range.step ?? 0.1 };
@@ -310,15 +318,12 @@ function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences
     }
     const meter = peers.find((x) => x.type === 'energyMeter');
     const lights = d.type === 'onOff' ? peers.flatMap(lighting) : [];
-    const fan = peers.find(
-      (x) =>
-        x.type === 'fanSpeed' &&
-        x.range?.max !== undefined &&
-        x.range.max >= 1 &&
-        Number.isInteger(x.range.max) &&
-        canWrite(x, 'numeric'),
-    );
-    const natural = d.type === 'toggle' ? 'Switch' : lights.length ? 'Lightbulb' : meter ? 'Outlet' : fan ? 'Fanv2' : 'Switch';
+    const fan = peers.find(x => x.type === 'fanSpeed' && canWrite(x, 'numeric'));
+    const speedRange = fan && fieldRange(fan, 'numeric');
+    const highestSpeed = speedRange?.max;
+    const numericFan = fan && highestSpeed !== undefined && highestSpeed >= 1 && Number.isSafeInteger(highestSpeed) &&
+      (speedRange?.min ?? 1) >= 1 && (speedRange?.min ?? 1) <= highestSpeed;
+    const natural = d.type === 'toggle' ? 'Switch' : lights.length ? 'Lightbulb' : meter ? 'Outlet' : numericFan ? 'Fanv2' : 'Switch';
     const type =
       d.type === 'toggle'
         ? natural
@@ -344,12 +349,16 @@ function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences
       power.get = (read) => bit(read(d, 'on'));
     }
     const bindings = type === 'Lightbulb' ? [power, ...lights] : [power];
-    if (type === 'Fanv2' && fan) {
-      const max = fan.range!.max!;
-      const rotation = binding(fan, 'RotationSpeed', 'numeric', (v) => {
-        const speed = bounded(v, 1, max);
+    if (type === 'Fanv2' && fan && numericFan) {
+      const max = highestSpeed;
+      const min = speedRange?.min ?? 1;
+      const rotation: Binding = { type: 'RotationSpeed', get: read => {
+        if (read(d, 'on') === false) {
+          return 0;
+        }
+        const speed = bounded(read(fan, 'numeric'), min, max);
         return speed === undefined ? undefined : Math.round((speed / max) * 100);
-      });
+      } };
       bindings.push(
         withWrite(rotation, fan, 'numeric', (v) => {
           const pct = bounded(v, 0, 100);
@@ -359,7 +368,8 @@ function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences
           if (pct === 0) {
             return canWrite(d, 'on') ? { ...instancePart(d), onOff: { on: false } } : undefined;
           }
-          return { ...instancePart(fan), fanSpeed: { numeric: Math.max(1, Math.round((pct * max) / 100)) } };
+          const numeric = fit(Math.max(min, Math.round((pct * max) / 100)), speedRange);
+          return numeric === undefined ? undefined : { ...instancePart(fan), fanSpeed: { numeric } };
         }),
       );
     }

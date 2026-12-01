@@ -41,9 +41,10 @@ function PasscodeForm({
           ...(end && { endDateTime: new Date(end).toISOString() }),
           ...(schedule.length && { schedules: schedule }),
         };
+        // Loss of a write acknowledgement does not make a passcode request safe to repeat.
+        setPin('');
         void save(body).then((ok) => {
           if (ok) {
-            setPin('');
             cancel();
           }
         });
@@ -66,6 +67,7 @@ function PasscodeForm({
         {t('새 비밀번호 (숫자 6자리)', 'New passcode (6 digits)')}
         <input
           autoComplete="new-password"
+          disabled={busy}
           type="password"
           inputMode="numeric"
           required
@@ -139,10 +141,13 @@ function PasscodeForm({
         {t('사용 시간대 추가', 'Add schedule')}
       </button>
       <div className="actions">
-        <button className="primary" disabled={busy || !name.trim() || schedule.some((s) => !s.days?.length)}>
+        <button
+          className="primary"
+          disabled={busy || pin.length !== 6 || !name.trim() || schedule.some((s) => !s.days?.length)}
+        >
           {t('확인 후 요청', 'Submit')}
         </button>
-        <button className="plain" type="button" onClick={cancel}>
+        <button className="plain" type="button" disabled={busy} onClick={cancel}>
           {t('취소', 'Cancel')}
         </button>
       </div>
@@ -167,7 +172,7 @@ export function Door({
   const [allAlarms, setAllAlarms] = useState(false),
     [expired, setExpired] = useState(false);
   const [form, setForm] = useState<TemporaryPasscode | 'new' | null>(null),
-    [confirm, setConfirm] = useState<{ operation: string; id: string } | null>(null);
+    [confirm, setConfirm] = useState<{ operation: string; label: string; id: string } | null>(null);
   const has = (type: string) => device.descriptors.some((d) => d.type === type);
   const passcodeStatus: Record<string, string> = {
     CREATING: t('도어락에 반영 중', 'Applying to lock'),
@@ -181,9 +186,17 @@ export function Door({
   const op: Operation = (operation, query, body, passcodeId) =>
     request('door', { accountId, revision, deviceId: device.device.id, operation, query, body, passcodeId });
   const sensitivePanel = useRef<HTMLDetailsElement>(null);
+  const codesEpoch = useRef(0);
+  const logsEpoch = useRef(0);
+  const clearLogs = () => {
+    logsEpoch.current++;
+    setLogs(null);
+  };
   const reload = async () => {
+    const generation = ++codesEpoch.current;
+    setConfirm(null);
     const rows = (await op('listPasscodes', { includeExpired: expired })) as TemporaryPasscode[];
-    if (!sensitivePanel.current?.open) {
+    if (!sensitivePanel.current?.open || generation !== codesEpoch.current) {
       return;
     }
     setCodes(
@@ -210,7 +223,13 @@ export function Door({
   return (
     <>
       {(has('accessLog') || has('alarmLog')) && (
-        <details>
+        <details
+          onToggle={(e) => {
+            if (!e.currentTarget.open) {
+              clearLogs();
+            }
+          }}
+        >
           <summary>{t('출입·경보 기록', 'Access and alarm history')}</summary>
           <form
             onSubmit={(e) => {
@@ -229,12 +248,14 @@ export function Door({
                     t('최근 30일 안의 기간을 최대 14일로 선택하세요.', 'Choose up to 14 days within the last 30 days.'),
                   );
                 }
-                setLogs(
-                  (await op(
-                    logType,
-                    all ? undefined : { startDateTime: from.toISOString(), endDateTime: to.toISOString() },
-                  )) as Array<AccessLog | AlarmLog>,
-                );
+                const generation = ++logsEpoch.current;
+                const rows = (await op(
+                  logType,
+                  all ? undefined : { startDateTime: from.toISOString(), endDateTime: to.toISOString() },
+                )) as Array<AccessLog | AlarmLog>;
+                if (generation === logsEpoch.current) {
+                  setLogs(rows);
+                }
               });
             }}
           >
@@ -244,7 +265,7 @@ export function Door({
                 value={logType}
                 onChange={(e) => {
                   setLogType(e.target.value);
-                  setLogs(null);
+                  clearLogs();
                 }}
               >
                 {has('accessLog') && <option value="listAccessLogs">{t('출입 기록', 'Access history')}</option>}
@@ -253,7 +274,14 @@ export function Door({
             </label>
             {logType === 'listAlarmLogs' && (
               <label className="check">
-                <input type="checkbox" checked={allAlarms} onChange={(e) => setAllAlarms(e.target.checked)} />
+                <input
+                  type="checkbox"
+                  checked={allAlarms}
+                  onChange={(e) => {
+                    clearLogs();
+                    setAllAlarms(e.target.checked);
+                  }}
+                />
                 {t('기간 지정 없이 조회', 'Any period')}
               </label>
             )}
@@ -261,11 +289,28 @@ export function Door({
               <>
                 <label className="field">
                   {t('시작', 'From')}
-                  <input type="datetime-local" required value={start} onChange={(e) => setStart(e.target.value)} />
+                  <input
+                    type="datetime-local"
+                    required
+                    value={start}
+                    onChange={(e) => {
+                      clearLogs();
+                      setStart(e.target.value);
+                    }}
+                  />
                 </label>
                 <label className="field">
                   {t('종료', 'Until')}
-                  <input required type="datetime-local" min={start} value={end} onChange={(e) => setEnd(e.target.value)} />
+                  <input
+                    required
+                    type="datetime-local"
+                    min={start}
+                    value={end}
+                    onChange={(e) => {
+                      clearLogs();
+                      setEnd(e.target.value);
+                    }}
+                  />
                 </label>
               </>
             )}
@@ -287,6 +332,7 @@ export function Door({
           ref={sensitivePanel}
           onToggle={(e) => {
             if (!e.currentTarget.open) {
+              codesEpoch.current++;
               setCodes(null);
               setForm(null);
               setConfirm(null);
@@ -295,7 +341,17 @@ export function Door({
         >
           <summary>{t('임시 비밀번호', 'Temporary passcodes')}</summary>
           <label className="check">
-            <input type="checkbox" checked={expired} onChange={(e) => setExpired(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={expired}
+              onChange={(e) => {
+                codesEpoch.current++;
+                setCodes(null);
+                setConfirm(null);
+                setForm(null);
+                setExpired(e.target.checked);
+              }}
+            />
             {t('만료 항목 포함', 'Include expired')}
           </label>
           <div className="actions">
@@ -303,7 +359,14 @@ export function Door({
               {t('목록 조회', 'Load passcodes')}
             </button>
             {methods.includes('CREATE') && (
-              <button className="secondary" onClick={() => setForm('new')}>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setConfirm(null);
+                  setForm('new');
+                }}
+              >
                 {t('발급', 'Create passcode')}
               </button>
             )}
@@ -318,7 +381,14 @@ export function Door({
               </p>
               <div className="actions">
                 {methods.includes('UPDATE') && (
-                  <button className="plain" onClick={() => setForm(c)}>
+                  <button
+                    className="plain"
+                    disabled={busy}
+                    onClick={() => {
+                      setConfirm(null);
+                      setForm(c);
+                    }}
+                  >
                     {t('재설정', 'Replace')}
                   </button>
                 )}
@@ -336,7 +406,15 @@ export function Door({
                       (cmd !== 'UNFREEZE' || c.status === 'FROZEN'),
                   )
                   .map(([cmd, operation, label]) => (
-                    <button key={cmd} className="plain" onClick={() => setConfirm({ id: c.id, operation })}>
+                    <button
+                      key={cmd}
+                      className="plain"
+                      disabled={busy}
+                      onClick={() => {
+                        setForm(null);
+                        setConfirm({ id: c.id, operation, label });
+                      }}
+                    >
                       {label}
                     </button>
                   ))}
@@ -348,13 +426,16 @@ export function Door({
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
-                        await op(confirm.operation, undefined, undefined, c.id);
+                        const generation = codesEpoch.current;
                         setConfirm(null);
-                        await reload();
+                        await op(confirm.operation, undefined, undefined, c.id);
+                        if (generation === codesEpoch.current && sensitivePanel.current?.open) {
+                          await reload();
+                        }
                       })
                     }
                   >
-                    {t('요청 확인', 'Confirm request')}
+                    {t('확인', 'Confirm')} · {confirm.label} · {c.name || c.id}
                   </button>
                   <button className="plain" onClick={() => setConfirm(null)}>
                     {t('취소', 'Cancel')}
@@ -370,6 +451,7 @@ export function Door({
               cancel={() => setForm(null)}
               busy={busy}
               save={async (body) => {
+                const generation = codesEpoch.current;
                 const ok = await run(
                   async () => {
                     await op(
@@ -384,7 +466,7 @@ export function Door({
                     'Request accepted. Check the passcode list for confirmation.',
                   ),
                 );
-                if (ok) {
+                if (ok && generation === codesEpoch.current && sensitivePanel.current?.open) {
                   await run(reload);
                 }
                 return ok;

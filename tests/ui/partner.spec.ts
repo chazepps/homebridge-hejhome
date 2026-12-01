@@ -108,7 +108,7 @@ test('lock management follows published commands, checks periods, and redacts PI
   await expect(page.getByText('방문용')).toBeVisible();
   await expect(page.getByRole('button', { name: '삭제', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: '동결', exact: true }).click();
-  await page.getByRole('button', { name: '요청 확인' }).click();
+  await page.getByRole('button', { name: '확인 · 동결 · 방문용' }).click();
   await page.getByRole('button', { name: '발급', exact: true }).click();
   await page.getByLabel('이름', { exact: true }).fill('새 방문자');
   await page.getByLabel(/새 비밀번호/).fill('123456');

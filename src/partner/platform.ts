@@ -11,6 +11,12 @@ import { MigrationStore, resolvePartnerIdentity, uniqueMigrationOwners, type Leg
 import { PartnerRuntime, type PartnerRuntimeSnapshot, type RuntimeDevice } from './runtime.js';
 import { createPartnerUiRpcServer } from './ui-rpc.js';
 
+type PublishedOwner = PartnerIdentity & { scopeAtPublication?: string[] };
+
+function equalScopes(left: string[], right: string[]): boolean {
+  return left.length === right.length && left.every(id => right.includes(id));
+}
+
 function sameIdentity(a: PartnerIdentity, b: PartnerIdentity): boolean {
   return a.connectionId === b.connectionId && a.linkedAccountId === b.linkedAccountId && a.deviceId === b.deviceId;
 }
@@ -24,13 +30,14 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
   private readonly matter: PartnerMatterAdapter | undefined;
   private readonly hapAccessories = new Map<string, PlatformAccessory>();
   private readonly handlers = new Map<string, PartnerHapAccessory>();
-  private readonly matterOwners = new Map<string, PartnerIdentity>();
+  private readonly matterOwners = new Map<string, PublishedOwner>();
   private readonly cacheImports = new Map<MatterAccessory | PlatformAccessory, 'hap' | 'matter'>();
-  private readonly restoredMatter = new Set<string>();
+  private readonly restoredMatter = new Map<string, MatterAccessory>();
   private readonly offlineMatter = new Set<string>();
   private settings?: PartnerAccountSettings;
   private timer?: NodeJS.Timeout;
   private checking = false;
+  private rpcStartFailed = false;
   private stopping = false;
   private pending = false;
   private retry = false;
@@ -69,7 +76,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
   configureMatterAccessory(accessory: MatterAccessory): void {
     this.remember('matter', accessory);
     this.matter?.restore(accessory);
-    this.restoredMatter.add(accessory.UUID);
+    this.restoredMatter.set(accessory.UUID, accessory);
     const owner = accessory.context?.partner as PartnerIdentity | undefined;
     if (owner) {
       this.matterOwners.set(accessory.UUID, owner);
@@ -97,14 +104,9 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
 
   private async launch(): Promise<void> {
     // Restored v3 endpoints have no partner owner. Make them unreachable even before a key is configured.
-    await Promise.allSettled([...this.restoredMatter].map(uuid => this.markMatterOffline(uuid)));
+    await Promise.allSettled([...this.restoredMatter.keys()].map(uuid => this.markMatterOffline(uuid)));
     if (this.stopping) {
       return;
-    }
-    try {
-      await this.server.start();
-    } catch {
-      this.log.error('Could not start the local Partner settings service.');
     }
     await this.checkSettings();
     if (!this.stopping) {
@@ -132,6 +134,19 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
     }
     this.checking = true;
     try {
+      // A restarting child can briefly overlap the previous socket owner. start() is idempotent.
+      try {
+        await this.server.start();
+        this.rpcStartFailed = false;
+      } catch {
+        if (!this.rpcStartFailed) {
+          this.log.error('Could not start the local Partner settings service. Retrying.');
+        }
+        this.rpcStartFailed = true;
+      }
+      if (this.stopping) {
+        return;
+      }
       const repairing = this.cacheImports.size > 0;
       await this.importCaches();
       const settings = await this.store.load();
@@ -200,7 +215,8 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
         if (this.stopping || this.settings !== settings) {
           return;
         }
-        const owner = { connectionId: configured.id, linkedAccountId: configured.linkedAccountId, deviceId: row.device.id };
+        const owner: PublishedOwner = { connectionId: configured.id, linkedAccountId: configured.linkedAccountId,
+          deviceId: row.device.id, scopeAtPublication: [...account.selectedSpaceIds] };
         // Restored state alone must not reserve an identity or publish a device for the first time.
         if ((account.status !== 'ready' || !account.inventoryComplete) && !bindings.some(binding => sameIdentity(binding, owner))) {
           continue;
@@ -221,8 +237,9 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
       if (activeHap.has(uuid)) {
         continue;
       }
-      const owner = accessory.context.partner as PartnerIdentity | undefined;
-      if (owner && this.withdraw(owner, settings, 'hap')) {
+      const owner = accessory.context.partner as PublishedOwner | undefined ??
+        this.legacyOwner('hap', uuid, accessory.context.scene ? undefined : accessory.context.device?.id, bindings);
+      if (owner && this.withdraw(owner, settings, 'hap', snapshot, bindings)) {
         this.api.unregisterPlatformAccessories(PLUGIN_NAME, PLATFORM_NAME, [accessory]);
         this.handlers.get(uuid)?.dispose();
         this.handlers.delete(uuid);
@@ -231,11 +248,21 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
         this.handlers.get(uuid)?.unavailable();
       }
     }
+    // A binding can be committed while the adopted endpoint is already hidden, before its
+    // v3 cache ever receives a v4 context. Resolve that owner from the original ID and UUID.
+    for (const [uuid, accessory] of this.restoredMatter) {
+      if (!this.matterOwners.has(uuid) && !accessory.context?.scene) {
+        const owner = this.legacyOwner('matter', uuid, accessory.context?.deviceId ?? accessory.serialNumber, bindings);
+        if (owner) {
+          this.matterOwners.set(uuid, owner);
+        }
+      }
+    }
     for (const [uuid, owner] of this.matterOwners) {
       if (activeMatter.has(uuid)) {
         continue;
       }
-      if (this.withdraw(owner, settings, 'matter')) {
+      if (this.withdraw(owner, settings, 'matter', snapshot, bindings)) {
         await this.matter?.remove(uuid);
         this.matterOwners.delete(uuid);
         this.restoredMatter.delete(uuid);
@@ -244,23 +271,45 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
         await this.markMatterOffline(uuid);
       }
     }
-    for (const uuid of this.restoredMatter) {
+    for (const uuid of this.restoredMatter.keys()) {
       if (!this.matterOwners.has(uuid)) {
         await this.markMatterOffline(uuid);
       }
     }
   }
 
-  private withdraw(owner: PartnerIdentity, settings: PartnerAccountSettings, protocol: 'hap' | 'matter'): boolean {
+  private legacyOwner(protocol: 'hap' | 'matter', uuid: string, id: unknown, bindings: MigrationBinding[]): MigrationBinding | undefined {
+    if (typeof id !== 'string' || !id) {
+      return;
+    }
+    const expected = protocol === 'hap' ? this.api.hap.uuid.generate(id) : this.api.matter?.uuid.generate(`hejhome:matter:${id}`);
+    return expected === uuid ? bindings.find(binding => binding.legacyId === id) : undefined;
+  }
+
+  private withdraw(owner: PublishedOwner, settings: PartnerAccountSettings, protocol: 'hap' | 'matter',
+    snapshot: PartnerRuntimeSnapshot, bindings: MigrationBinding[]): boolean {
     const connection = settings.accounts.find(a => a.id === owner.connectionId && a.linkedAccountId === owner.linkedAccountId);
     if (!connection) {
       return settings.revision !== 'initial';
     }
-    const target = settings.preferences[partnerPreferenceKey(owner.connectionId,owner.deviceId)]?.visibility;
-    return target === 'hidden' || (protocol === 'hap' ? target === 'matter' : target === 'hap');
+    const migrated = bindings.find(binding => sameIdentity(owner, binding))?.legacyId;
+    const inherited = migrated ? this.config.features?.devices?.[migrated]?.visibility : undefined;
+    const target = settings.preferences[partnerPreferenceKey(owner.connectionId,owner.deviceId)]?.visibility ??
+      (inherited === 'homekit' ? 'hap' : inherited);
+    if (target === 'hidden' || (protocol === 'hap' ? target === 'matter' : target === 'hap')) {
+      return true;
+    }
+    // Only an explicit scope change followed by complete discovery of that scope can retire
+    // an out-of-scope endpoint. Ordinary disappearance and incomplete startup snapshots stay offline.
+    if (!connection.enabled || !connection.spaceIds.length || !owner.scopeAtPublication || equalScopes(connection.spaceIds, owner.scopeAtPublication)) {
+      return false;
+    }
+    const current = snapshot.accounts.find(account => account.connectionId === owner.connectionId && account.linkedAccountId === owner.linkedAccountId);
+    return !!current && current.status === 'ready' && current.inventoryComplete && equalScopes(connection.spaceIds, current.selectedSpaceIds) &&
+      !current.devices.some(row => row.device.id === owner.deviceId);
   }
 
-  private async publish(owner: PartnerIdentity, row: RuntimeDevice, settings: PartnerAccountSettings,
+  private async publish(owner: PublishedOwner, row: RuntimeDevice, settings: PartnerAccountSettings,
     legacy: LegacyItem[], bindings: MigrationBinding[], exactOwners: ReadonlyMap<string, PartnerIdentity>,
     activeHap: Set<string>, activeMatter: Set<string>): Promise<void> {
     if (!row.descriptors.length) {
@@ -283,19 +332,20 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
       ...(identity.legacyId ? { legacyDeviceType: legacy.find(item => item.id === identity.legacyId)?.deviceType ?? '' } : {}),
       adaptiveLighting:this.config.features?.adaptiveLighting === true };
     if (!bindings.some(b => sameIdentity(b, owner))) {
+      const decision = { ...owner, legacyId: identity.legacyId };
       if (identity.kind === 'adopt') {
-        // Reconciliation performs file/host I/O; recheck authorization against the latest settings and runtime
-        // before committing a previously undecided adoption.
-        const latest = await this.store.load();
-        const current = uniqueMigrationOwners(latest.accounts, this.runtime.snapshot().accounts).get(owner.deviceId);
-        if (this.stopping || latest.revision !== settings.revision || !current || !sameIdentity(current, owner)) {
+        // Commit against the same settings revision that proved unique ownership.
+        const binding = await this.store.withRevision(settings.revision, async latest => {
+          const current = uniqueMigrationOwners(latest.accounts, this.runtime.snapshot().accounts).get(owner.deviceId);
+          return !this.stopping && current && sameIdentity(current, owner) ? this.migration.bind(decision) : undefined;
+        });
+        if (!binding) {
           return;
         }
+        bindings.push(binding);
+      } else {
+        bindings.push(await this.migration.bind(decision));
       }
-      // Freeze the seed before an external registration can persist it in a bridge.
-      const binding = { ...owner, legacyId:identity.legacyId };
-      await this.migration.bind(binding);
-      bindings.push(binding);
     }
     if (this.stopping || this.settings !== settings) {
       return;
@@ -326,7 +376,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
           }
         },
       });
-      const shape = JSON.stringify([name, row.descriptors, hapPrefs]);
+      const shape = JSON.stringify([name, row.descriptors, hapPrefs, owner.scopeAtPublication]);
       const changed = !currentOwner || accessory.context.partnerShape !== shape || !this.handlers.has(uuid);
       handler.update(row.device, row.descriptors, row.reported, reachable, hapPrefs);
       accessory.context.partner = owner;

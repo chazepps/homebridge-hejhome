@@ -107,7 +107,7 @@ function CredentialForm({
       {!account && (
         <label className="field">
           {t('계정 이름', 'Account name')}
-          <input value={name} required maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <input disabled={busy} value={name} required maxLength={80} onChange={(e) => setName(e.target.value)} />
         </label>
       )}
       {verified ? (
@@ -120,6 +120,7 @@ function CredentialForm({
             API {t('키', 'key')}
             <input
               type="password"
+              disabled={busy}
               required
               autoComplete="off"
               spellCheck={false}
@@ -269,10 +270,18 @@ export function Accounts(props: Props) {
   const { data, write, busy } = props,
     t = useT();
   const [id, setId] = useState(''),
-    [form, setForm] = useState(false);
+    [credentialTarget, setCredentialTarget] = useState<string | null>(null);
   const account = data.accounts.find((a) => a.id === id);
-  if (form) {
-    return <CredentialForm {...props} account={account} close={() => setForm(false)} />;
+  const owner = account ? JSON.stringify([account.id, account.linkedAccountId]) : undefined;
+  if (credentialTarget === 'add' || (account && credentialTarget === owner)) {
+    return (
+      <CredentialForm
+        key={credentialTarget}
+        {...props}
+        account={credentialTarget === 'add' ? undefined : account}
+        close={() => setCredentialTarget(null)}
+      />
+    );
   }
   if (account) {
     const row = runtimeFor(data, account);
@@ -309,7 +318,7 @@ export function Accounts(props: Props) {
           >
             {t('기기·공간 동기화', 'Sync devices and spaces')}
           </button>
-          <button className="plain" onClick={() => setForm(true)}>
+          <button className="plain" onClick={() => setCredentialTarget(owner!)}>
             {t('API 키 교체', 'Replace API key')}
           </button>
         </div>
@@ -325,7 +334,7 @@ export function Accounts(props: Props) {
           className="primary"
           onClick={() => {
             setId('');
-            setForm(true);
+            setCredentialTarget('add');
           }}
         >
           + {t('계정 추가', 'Add account')}
@@ -340,7 +349,14 @@ export function Accounts(props: Props) {
         </p>
       )}
       {data.accounts.map((a) => (
-        <button className="line acc-row" key={a.id} onClick={() => setId(a.id)}>
+        <button
+          className="line acc-row"
+          key={a.id}
+          onClick={() => {
+            setCredentialTarget(null);
+            setId(a.id);
+          }}
+        >
           <span>
             <strong>{a.name}</strong>
             <small className="muted">

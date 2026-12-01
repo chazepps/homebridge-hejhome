@@ -117,7 +117,7 @@ export class PartnerAccountStore {
     }
   }
 
-  async change(revision: unknown, edit: (state: PartnerAccountSettings) => void): Promise<void> {
+  async withRevision<T>(revision: unknown, action: (current: PartnerAccountSettings) => Promise<T>): Promise<T> {
     const dir = path.dirname(this.filePath);
     await fs.mkdir(dir, { mode: 0o700, recursive: true });
     let release;
@@ -130,18 +130,27 @@ export class PartnerAccountStore {
     if (!release) {
       throw new PartnerSettingsError('계정 설정을 저장하는 중입니다. 잠시 후 다시 시도해 주세요.');
     }
-    const temporary = this.filePath + '.' + randomUUID();
     try {
       const state = await this.load();
       assertSettingsRevision(state, revision);
-      edit(state);
-      state.revision = randomUUID();
-      await fs.writeFile(temporary, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
-      await fs.rename(temporary, this.filePath);
+      return await action(state);
     } finally {
-      await fs.rm(temporary, { force: true });
       await release();
     }
+  }
+
+  async change(revision: unknown, edit: (state: PartnerAccountSettings) => void): Promise<void> {
+    await this.withRevision(revision, async state => {
+      const temporary = this.filePath + '.' + randomUUID();
+      try {
+        edit(state);
+        state.revision = randomUUID();
+        await fs.writeFile(temporary, JSON.stringify(state), { mode: 0o600, flag: 'wx' });
+        await fs.rename(temporary, this.filePath);
+      } finally {
+        await fs.rm(temporary, { force: true });
+      }
+    });
   }
 
   async connect(revision: unknown, verified: VerifiedAccount, name: unknown, accountId?: string): Promise<void> {

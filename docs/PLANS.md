@@ -38,4 +38,4 @@ Recent UI state, login recovery and automatic discovery review findings have bee
 
 ## Release Plan
 
-Tags must match package and lockfile versions. Numbered beta versions publish only to `beta`; stable versions require an explicit `latest` package configuration. Node 22/24/26 checks gate publication.
+Tags must match package and lockfile versions. Numbered alpha and beta versions require their corresponding `alpha` and `beta` npm tags. Stable versions require an explicit `latest` package configuration. Node 22/24/26 checks gate publication.

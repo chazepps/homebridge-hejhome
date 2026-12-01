@@ -36,6 +36,15 @@ describe('Partner rating-based energy estimates', () => {
     expect(await observe(target(300, false))).toEqual({ activePower: 0, cumulativeEnergyImported: 1000 });
   });
 
+  it('cannot count an interval twice when the poll clock moves backwards', async () => {
+    await observe(target(0));
+    expect((await observe(target(60)))?.cumulativeEnergyImported).toBe(1000);
+    await observe(target(30));
+    expect((await observe(target(60)))?.cumulativeEnergyImported).toBe(1000);
+    expect((await observe(target(120)))?.cumulativeEnergyImported).toBe(1000);
+    expect((await observe(target(180)))?.cumulativeEnergyImported).toBe(2000);
+  });
+
   it('losing a device, a partial reading, or an offline account breaks the energy interval', async () => {
     await observe(target(0));
     estimator.begin();

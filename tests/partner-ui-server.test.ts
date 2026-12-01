@@ -148,3 +148,22 @@ test('binding revision tracks a durable migration without changing the account s
     api.close();
   }
 });
+
+
+test('migration refuses stale views both before and after live device verification', async () => {
+  const { migrationRoutes } = await import('../homebridge-ui/partner-migration.js');
+  const store = new PartnerAccountStore(host.storage);
+  await store.connect('initial', { linkedAccountId: 'owner', apiKey: 'test-key' }, '집');
+  const settings = await store.load();
+  const account = settings.accounts[0]!;
+  const request = { connectionId: account.id, deviceId: 'device', legacyId: null, revision: settings.revision };
+  const verify = vi.fn(async () => {
+    await store.updateAccount(settings.revision, account.id, { enabled: false });
+  });
+  const routes = migrationRoutes(host.storage, () => store.load(), verify);
+  await expect(routes['/partner/migrate']({ ...request, revision: 'stale' })).rejects.toThrow('새로고침');
+  expect(verify).not.toHaveBeenCalled();
+  await expect(routes['/partner/migrate'](request)).rejects.toThrow('새로고침');
+  expect(verify).toHaveBeenCalledTimes(1);
+  await expect(routes['/partner/migration']()).resolves.toMatchObject({ bindings: [] });
+});

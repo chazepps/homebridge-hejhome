@@ -43,11 +43,12 @@ async function fixture(existingDir?: string) {
   const callbacks = new Map<string, () => Promise<void> | void>();
   const writes = vi.fn();
   const registered = vi.fn();
+  const matterRemoved = vi.fn();
   const removed = vi.fn();
   const api = {
     hap, user: { storagePath: () => dir }, on: (event: string, fn: () => unknown) => callbacks.set(event, fn as () => void),
     updatePlatformAccessories: vi.fn(), registerPlatformAccessories: registered, unregisterPlatformAccessories: removed,
-    matter: { updateAccessoryState: writes, unregisterPlatformAccessories: vi.fn() },
+    matter: { uuid: hap.uuid, updateAccessoryState: writes, unregisterPlatformAccessories: matterRemoved },
     platformAccessory: class extends hap.Accessory {
       context = {};
     },
@@ -79,7 +80,7 @@ async function fixture(existingDir?: string) {
     callbacks.get('didFinishLaunching')!();
     await settle();
   };
-  return { dir, settings, platform, store, callbacks, writes, registered, removed, log, settle, launch };
+  return { dir, settings, platform, store, callbacks, writes, registered, removed, matterRemoved, log, settle, launch };
 }
 
 function restoreSwitch(platform: PartnerPlatform, id: string, name = 'Switch') {
@@ -225,6 +226,43 @@ describe('host publication during v3 migration', () => {
     await vi.waitFor(() => expect(test.registered).toHaveBeenCalledTimes(1));
     cloud.notify();
     expect(test.writes).toHaveBeenCalledTimes(1);
+  });
+
+  it('withdraws hidden adopted v3 caches even before either protocol has received a v4 context', async () => {
+    const test = await fixture();
+    const cached = restoreSwitch(test.platform, 'new-id');
+    const matter = { UUID: hap.uuid.generate('hejhome:matter:new-id'), displayName: 'Switch', context: { deviceId: 'new-id' } };
+    test.platform.configureMatterAccessory(matter as unknown as MatterAccessory);
+    await fs.writeFile(path.join(test.dir, 'hejhome/v4/accounts.json'), JSON.stringify({
+      ...test.settings, preferences: { '["home","new-id"]': { visibility: 'hidden' } },
+    }));
+    await test.launch();
+    expect(test.removed.mock.calls[0]?.[2]).toEqual([cached]);
+    expect(test.matterRemoved.mock.calls[0]?.[2]).toEqual([matter]);
+    expect(test.registered).not.toHaveBeenCalled();
+  });
+
+  it('withdraws a previously published device only after the newly selected scope has completed discovery', async () => {
+    const test = await fixture();
+    const account = test.settings.accounts[0]!;
+    await fs.writeFile(path.join(test.dir, 'hejhome/v4/accounts.json'), JSON.stringify({
+      ...test.settings, accounts: [{ ...account, spaceIds: ['room'] }],
+    }));
+    const snapshot = cloud.accounts[0]!;
+    snapshot.selectedSpaceIds = ['room'];
+    snapshot.devices = [];
+    snapshot.inventoryComplete = false;
+    const cached = new hap.Accessory('Excluded', hap.uuid.generate('cached'));
+    const existing = Object.assign(cached, { context: { partner: {
+      connectionId: account.id, linkedAccountId: account.linkedAccountId, deviceId: 'old', scopeAtPublication: [],
+    } } });
+    test.platform.configureAccessory(existing as unknown as PlatformAccessory);
+    await test.launch();
+    expect(test.removed).not.toHaveBeenCalled();
+    snapshot.inventoryComplete = true;
+    cloud.notify();
+    await test.settle();
+    expect(test.removed.mock.calls[0]?.[2]).toEqual([existing]);
   });
 
   it('reserves a new UUID only after inventory ownership has been verified', async () => {

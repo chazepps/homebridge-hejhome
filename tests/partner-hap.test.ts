@@ -137,7 +137,7 @@ describe('Partner HAP capability bridge', () => {
     const { accessory, adapter, io } = host();
     const caps = [
       { type: 'temperatureSensor', access: 'READ' },
-      { type: 'mode', access: 'READ_WRITE', writableFields: ['current'], values: ['cool', 'heat'] },
+      { type: 'mode', access: 'READ_WRITE', writableFields: ['current'], values: ['Cool', 'HEAT'] },
       { type: 'targetTemperature', access: 'READ_WRITE', writableFields: ['celsius'], range: { min: 16, max: 30, step: 1 } },
       { type: 'thermostatRunningState', access: 'READ' },
     ];
@@ -146,7 +146,7 @@ describe('Partner HAP capability bridge', () => {
       caps,
       [
         { temperatureSensor: { celsius: 28 } },
-        { mode: { current: 'cool' } },
+        { mode: { current: 'Cool' } },
         { targetTemperature: { celsius: 23 } },
         { thermostatRunningState: { state: 'IDLE' } },
       ],
@@ -154,6 +154,10 @@ describe('Partner HAP capability bridge', () => {
     );
     const thermostat = accessory.getService(hap.Service.Thermostat)!;
     expect(await thermostat.getCharacteristic(hap.Characteristic.CurrentHeatingCoolingState).handleGetRequest()).toBe(0);
+    const mode = thermostat.getCharacteristic(hap.Characteristic.TargetHeatingCoolingState);
+    expect(await mode.handleGetRequest()).toBe(2);
+    await mode.handleSetRequest(1);
+    expect(io.control).toHaveBeenCalledWith([{ mode: { current: 'HEAT' } }]);
     await thermostat.getCharacteristic(hap.Characteristic.TargetTemperature).handleSetRequest(25);
     expect(io.control).toHaveBeenCalledWith([{ targetTemperature: { celsius: 25 } }]);
   });
@@ -183,6 +187,17 @@ describe('Partner HAP capability bridge', () => {
     expect(io.control).toHaveBeenLastCalledWith([{ fanSpeed: { numeric: 3 } }]);
     await speed.handleSetRequest(0);
     expect(io.control).toHaveBeenLastCalledWith([{ onOff: { on: false } }]);
+  });
+
+  it('derives speed from the numeric field range and keeps a switched-off fan at zero', async () => {
+    const { accessory, adapter, io } = host();
+    const caps = [on, { type: 'fanSpeed', access: 'READ_WRITE', writableFields: ['numeric'],
+      fieldRanges: { numeric: { min: 1, max: 5, step: 2 } } }];
+    adapter.update(device, caps, [{ onOff: { on: false } }, { fanSpeed: { numeric: 5 } }], true);
+    const speed = accessory.getService(hap.Service.Fanv2)!.getCharacteristic(hap.Characteristic.RotationSpeed);
+    expect(await speed.handleGetRequest()).toBe(0);
+    await speed.handleSetRequest(45);
+    expect(io.control).toHaveBeenCalledWith([{ fanSpeed: { numeric: 3 } }]);
   });
 
   it('ignores an unrecognized descriptor whose type is an Object prototype key', () => {

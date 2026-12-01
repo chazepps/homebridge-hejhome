@@ -1,3 +1,5 @@
+import { EventEmitter } from 'node:events';
+import { StateManager } from '../node_modules/homebridge/dist/matter/server/StateManager.js';
 import { expect, test, vi } from 'vitest';
 import { deviceTypes, MatterStatus, type MatterAPI, type MatterAccessory } from 'homebridge';
 import { deviceRequirements } from '../node_modules/homebridge/dist/matter/types.js';
@@ -117,6 +119,65 @@ test('publishes actionable SEND keys as momentary parts, never dispatching on re
   await adapter.unavailable(d.uuid);
   await expect(volume?.handlers?.onOff?.on?.({})).rejects.toThrow();
   adapter.dispose();
+});
+
+test('a retained Matter favorite handler uses the newly verified digit sequence and scope', async () => {
+  const d: PartnerMatterDevice = { ...plug(), legacyDeviceType:'IrTv', scopeAtPublication:['home'],
+    connection:'IR', capabilities:[{ type:'irKey', access:'WRITE', commands:['SEND'], values:['1','2','3'] }],
+    favoriteChannels:[{ id:'news', name:'News', channel:12 }], reported:[] };
+  const installed: MatterAccessory[] = [];
+  const api = { ...host, registerPlatformAccessories:vi.fn(async (_p,_n,list)=>installed.push(...list)),
+    updatePlatformAccessories:vi.fn(),updateAccessoryState:vi.fn() } as unknown as MatterAPI;
+  const send = vi.fn().mockResolvedValue({ outcome:'accepted' });
+  const adapter = new PartnerMatterAdapter(api, vi.fn(), vi.fn(), send);
+  await adapter.upsert(d);
+  const key = installed[0]!.parts![0]!.handlers!.onOff!.on!;
+  await adapter.upsert({ ...d,scopeAtPublication:['room1'],favoriteChannels:[{ id:'news',name:'News',channel:23 }] });
+  await key({});
+  expect(api.registerPlatformAccessories).toHaveBeenCalledTimes(1);
+  expect(api.updatePlatformAccessories).toHaveBeenCalledWith([
+    expect.objectContaining({ context:{ partner:expect.objectContaining({ scopeAtPublication:['room1'] }) } }),
+  ]);
+  expect(send).toHaveBeenCalledWith(d.connectionId,d.deviceId,['2','3'].map(k=>({ capability:'irKey',command:'SEND',arguments:{ key:k } })));
+  adapter.dispose();
+});
+
+test('Homebridge can publish externally reported HVAC changes without echoing control to the device', async () => {
+  const env = new Environment('partner-matter-readback',Environment.default);
+  env.set(StorageService, new MockStorageService(env));
+  const node = await ServerNode.create({ id:'partner-matter-readback',environment:env });
+  const aggregator = new Endpoint(AggregatorEndpoint,{ id:'bridge' });
+  await node.add(aggregator);
+  const accessories: AccessoryManagerDeps['accessories'] = new Map();
+  const deps:AccessoryManagerDeps = { accessories,config:{ externalAccessory:false } as AccessoryManagerDeps['config'],
+    behaviorRegistry:new BehaviorRegistry(accessories),registryManager:new RegistryManager(),accessoryCache:null,
+    getServerNode:()=>node,getAggregator:()=>aggregator,getIsRunning:()=>false,getMonitoringEnabled:()=>false,isCommissioned:()=>false };
+  const manager = new AccessoryManager();
+  const states = new StateManager(accessories,new EventEmitter(),()=>false);
+  const api = { ...host,registerPlatformAccessories:async(p:string,n:string,list:MatterAccessory[])=>{
+    for(const item of list){
+      await manager.registerAccessory(p,n,item,deps);
+    }
+  },updateAccessoryState:states.updateAccessoryState.bind(states) } as MatterAPI;
+  const control = vi.fn().mockResolvedValue({ outcome:'confirmed' });
+  const adapter = new PartnerMatterAdapter(api,control);
+  try {
+    const fan:PartnerMatterDevice = { ...plug(),capabilities:[{ type:'onOff',access:'READ_WRITE', writableFields:['on'] },
+      { type:'fanSpeed',access:'READ_WRITE',writableFields:['numeric'],fieldRanges:{ numeric:{ min:1,max:4 } } }],
+    reported:[{ onOff:{ on:true } },{ fanSpeed:{ numeric:1 } }] };
+    await adapter.upsert(fan);
+    await adapter.upsert({ ...fan,reported:[{ onOff:{ on:true } },{ fanSpeed:{ numeric:2 } }] });
+    const thermostat:PartnerMatterDevice = { ...plug(),uuid:'climate',capabilities:[{ type:'temperatureSensor',access:'READ' },
+      { type:'targetTemperature',access:'READ_WRITE',writableFields:['celsius'],range:{ min:16,max:30 } },
+      { type:'mode',access:'READ_WRITE',writableFields:['current'],values:['off','heat','cool'] }],
+    reported:[{ temperatureSensor:{ celsius:21 } },{ targetTemperature:{ celsius:21 } },{ mode:{ current:'cool' } }] };
+    await adapter.upsert(thermostat);
+    await adapter.upsert({ ...thermostat,reported:[{ temperatureSensor:{ celsius:21 } },{ targetTemperature:{ celsius:22 } },{ mode:{ current:'heat' } }] });
+    expect(control).not.toHaveBeenCalled();
+  } finally {
+    adapter.dispose();
+    await node.close();
+  }
 });
 
 test('lock reads its reported state and refuses all remote actuation', async () => {

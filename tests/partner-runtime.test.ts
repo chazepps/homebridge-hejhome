@@ -173,6 +173,49 @@ describe('PartnerRuntime', () => {
     expect((await runtime.control('A', 'same', [{ onOff: { on: true } }], 'matter')).outcome).toBe('confirmed');
     expect(authorize.mock.calls.map(call => call[2])).toEqual(['hap', 'matter', 'matter']);
   });
+  it('does not lose the next retry when a previous poll outlives the backoff timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    let finish!: (value: Awaited<ReturnType<typeof a.listDeviceStates>>) => void;
+    try {
+      a.listDeviceStates.mockImplementationOnce(() => new Promise(resolve => {
+        finish = resolve;
+      }));
+      const reading = runtime.refresh('A');
+      await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+      a.controlDevice.mockRejectedValueOnce(new PartnerApiError(403));
+      await expect(runtime.control('A', 'same', [{ onOff: { on: true } }])).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(61_000);
+      finish([]);
+      await reading;
+      await vi.waitFor(() => expect(runtime.snapshot().accounts[0]?.status).toBe('ready'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('retains per-capability ordering when an intervening response omits one channel', async () => {
+    const poll = async (reported: CapabilityState[]) => {
+      a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported }]);
+      await runtime.refresh('A');
+    };
+    await poll([{ onOff: { on: true }, receivedAt: '2026-12-01T10:00:00Z' }]);
+    await poll([{ energyMeter: { powerWatts: 0 } }]);
+    expect(runtime.snapshot().accounts[0]?.devices[0]?.reported.some(r => r.onOff !== undefined)).toBe(false);
+    await poll([{ onOff: { on: false }, receivedAt: '2026-12-01T09:00:00Z' }]);
+    expect(runtime.snapshot().accounts[0]?.devices[0]?.reported[0]?.onOff?.on).toBe(true);
+  });
+  it('compares the retained clock of an omitted meter field independently from the voltage report', async () => {
+    const timed = async (at: string, energyMeter: { powerWatts?: number; voltageVolts?: number }) => {
+      a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [{ energyMeter, receivedAt: at }] }]);
+      await runtime.refresh('A');
+    };
+    await timed('2026-12-01T10:00:00Z', { powerWatts: 0 });
+    await timed('2026-12-01T11:00:00Z', { voltageVolts: 220 });
+    expect(runtime.snapshot().accounts[0]?.devices[0]?.reported[0]?.energyMeter).toEqual({ voltageVolts: 220 });
+    await timed('2026-12-01T10:30:00Z', { powerWatts: 4, voltageVolts: 200 });
+    expect(runtime.snapshot().accounts[0]?.devices[0]?.reported[0]?.energyMeter).toEqual({ powerWatts: 4, voltageVolts: 220 });
+    await timed('2026-12-01T10:15:00Z', { powerWatts: 1 });
+    expect(runtime.snapshot().accounts[0]?.devices[0]?.reported[0]?.energyMeter).toEqual({ powerWatts: 4 });
+  });
   it('does not retry an ambiguous POST or permit an undiscovered capability', async () => {
     a.controlDevice.mockRejectedValueOnce(new PartnerApiError(503));
     expect((await runtime.control('A', 'same', [{ onOff: { on: true } }])).outcome).toBe('unknown');

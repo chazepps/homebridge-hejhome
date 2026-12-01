@@ -265,7 +265,8 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── ui
 │   │   ├── devices.spec.ts
 │   │   ├── host-fixture.ts
-│   │   └── partner.spec.ts
+│   │   ├── partner.spec.ts
+│   │   └── sensitive-forms.spec.ts
 │   └── ui-controller.test.ts
 ├── tools
 │   ├── automation

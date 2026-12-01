@@ -1,46 +1,53 @@
-[한국어](README.md) | **English**
+[한국어](README.md) · **English**
 
-<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" alt="Hejhome" height="110"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="96" height="96" alt="Hejhome"></p>
 
-# Homebridge Hejhome v4
+# Hejhome for Homebridge
 
-Connect Hejhome devices to Apple Home and Matter through the Hejhome Partners Open API. The v4 beta targets Homebridge 2.4 or later and Node.js 22.13 or later on 22.x, 24.x, or 26.x. You need internet access and a Hejhome account that owns the devices.
+Use Hejhome lights, switches, plugs and sensors in Apple Home, Siri and home automations. A Matter-enabled Homebridge can also expose supported devices to other Matter controllers.
 
-## Connect your first account
+**The first public v4 alpha is `4.0.0-alpha.1`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Alpha release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-alpha.1) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
-1. Register on the Partners portal, apply for an organization, then create an application once approved. Link the Hejhome account that owns your devices. Pair physical devices and assign their rooms in the Hejhome app. [Portal guide](https://partners-help.goqual.com/guide.html)
-2. Issue an API key for the application. The portal shows the key only once. [API key guide](https://partners-help.goqual.com/guide.html#key)
-3. Open the plugin settings in Homebridge and choose **Accounts → Add account**. Enter a display name and the key, select **Verify key**, then select **Connect account** after checking the returned identity.
-4. Choose the homes or rooms to include. Under **Devices**, check the discovered devices and their last reported values. Pair Apple Home with the HomeKit credentials from Homebridge. For Matter, enable Matter on the Homebridge bridge and pair with its Matter credentials.
+## Will my devices work?
 
-Repeat these steps for other accounts. To rotate a key, verify the new one on the existing connection and check that it works before revoking the old one in the portal. Restrict access to the Homebridge storage directory, which holds the keys.
+Look up the **model number** on the product label or in the Hejhome app. Similar product names can have different support. The API lists supported devices in homes owned by the linked account. Devices shared with you as a member of another home are outside its scope. [Official device list](https://developers.goqual.com/#tag/지원-기기)
 
-## Upgrade from 3.x
+| Product or feature | What to expect |
+|---|---|
+| Lights and multi-channel switches | Power by channel, brightness, colour and colour temperature according to the device’s capabilities. |
+| Smart Plug Mini `EP2-H` | Officially listed. The panel displays the power (W), current (A) and voltage (V) fields reported by each plug. |
+| Smart mood light | The list includes `GKW-MD082`. In a live test, the Partners API did not return the **`GKW-MD081`** previously used through Square. |
+| Motorized curtains, Starlight `GKW-SL241`, smart button `KRC-T402RC` | Absent from the published device list at the time of the first alpha. Automations that depend on them may stop working after an upgrade. |
+| Camera streaming and Square recipes | The Partners API provides no endpoint for streaming or running these recipes. |
 
-Before upgrading, download a complete copy of your Homebridge configuration and accessory cache through the Homebridge administration UI. Record your installed plugin version. Connect your accounts again with their Partners API keys. Square credentials cannot be converted into Partners keys.
+Door locks report their lock state. Device settings offer access logs, alarms and temporary passcode management where supported. Remote locking and unlocking are unavailable. IR remotes can send keys, but many TVs and air conditioners provide no feedback to confirm the action. [Official API documentation](https://developers.goqual.com/)
 
-Connect the partner accounts that own your existing devices. Once discovery is complete across your connections and verifies that exactly one account owns an available device with the same ID as an eligible v3 accessory, v4 automatically reuses its HomeKit and Matter identifiers. Existing registration choices are preserved.
+## Install and connect your first account
 
-**Settings → Migrate existing accessories** appears only when a device needs a manual choice. Check the home, room and physical device before choosing an existing accessory. Names alone do not establish a match. **Register as new** creates a separate accessory, so check its room assignments and automations. Devices and scenes unavailable through the Partners API cannot migrate automatically.
+Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
 
-GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Restoring an older plugin and its saved configuration still depends on Square for v3 cloud operations. [Service notice](https://hej.life/board/free/read.html?board_no=1&no=131487) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
+1. **Get a key.** Apply for an organization in the Partners portal. Once approved, create an application, link the Hejhome account that owns the devices, and issue an API key. The portal displays the full key once. [Portal guide](https://partners-help.goqual.com/guide.html) · [Key issuance](https://partners-help.goqual.com/guide.html#key)
+2. **Install the alpha.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. For an installed plugin, open the card’s **⋮ → Install Previous Version** and select `4.0.0-alpha.1`. For installations managed with global npm, run the following command.
 
-If you run v2 on Homebridge 1.x, check whether your host supports upgrading Node.js and Homebridge before installing v4. [v2.1.3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.en.md)
+   ```sh
+   npm install -g @chazepps/homebridge-hejhome@4.0.0-alpha.1
+   ```
 
-## State and control
+3. **Link the account.** Open **Accounts → Add account** in plugin settings, enter a display name and API key, then choose **Verify key**. Check the account and select **Connect account**. Restart Homebridge when prompted after first registering the platform.
+4. **Check your devices.** Select the spaces to include if the account owns multiple homes. Under **Devices**, browse by home and room and choose the HomeKit or Matter visibility for each device. Repeat for additional accounts using the key from the Partners application linked to each one.
 
-- **Polling** defaults to 60 seconds. Set a global or per-account interval between 15 and 3,600 seconds. Changes made outside Homebridge appear after the device reports them and the plugin polls again. Rate limiting or network errors can increase latency. A bulk state request returns up to 100 devices per page. [State FAQ](https://partners-help.goqual.com/index.html#control)
-- **Accepted commands** may take time to change the reported state. The plugin cannot confirm a write-only action such as sending an IR key. Door locks can report lock state but the API does not support remotely locking or unlocking them. [Device control reference](https://developers.goqual.com/#operation/controlDevice)
-- **Meter readings** show reported watts, volts and amperes independently. A reported 0 W is distinct from a missing reading. The API's energy meter fields do not contain cumulative kWh. For devices with a single readable power channel and no meter, enter active and standby wattage to estimate consumption. The plugin labels totals derived from reported power states as estimates. [Device state reference](https://developers.goqual.com/#operation/getDeviceState)
+## Upgrading from v3
 
-## When a device is missing
+1. Download a **full Homebridge backup, including the configuration and accessory cache**, before upgrading. Record the installed plugin version.
+2. Install v4 and link the accounts that own your existing devices. Once inventory is complete, the plugin reuses HomeKit and Matter identities for available devices with an exact ID match and a single verified owner.
+3. **Settings → Migrate existing accessories** appears when a device needs a manual choice. Check the home, room and physical device before linking it. **Register as new** creates a new identity. Check room assignments, scenes and automations in Apple Home before removing an old accessory.
 
-Check ownership and the selected spaces. The API excludes devices visible only through membership in somebody else’s home. Devices in a single product family can expose different capabilities. The published support list includes the EP2-H Mini plug. It currently omits motorized curtains and the GKW-SL241 starlight. Camera streaming and Square recipes are unavailable in v4. [Supported products](https://developers.goqual.com/#tag/지원-기기) · [Migration discussion](https://github.com/chazepps/homebridge-hejhome/issues/84)
+To roll back, install the recorded v3 version and restore the pre-upgrade Homebridge backup if needed. GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Cloud features in older plugin versions depend on Square’s availability. [Service notice](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
 
-| Response | What to check |
-| --- | --- |
-| 401 | Verify that the key is correct and still active in the portal. |
-| 403 | Check ownership of the requested space. If the application restricts IP addresses, check that it permits the public IP of your Homebridge host. |
-| 429 | The application hit a rate limit. Wait for the next poll. Increase the interval if the condition persists. |
+## Updates and troubleshooting
 
-When reporting an issue, include the model, the time of the problem and the last successful report. Remove API keys, lock passcodes, account identifiers and device identifiers before sharing. [Report an issue](https://github.com/chazepps/homebridge-hejhome/issues)
+- **Apple Home takes time to show a physical change.** The API returns the most recent device report. The plugin polls every **60 seconds** by default. Set the default under **Settings**, or override it per account, from **15 to 3,600 seconds**. A short-lived sensor event between two polls can be missed.
+- **Power reads 0 W or is missing.** Zero is a reported measurement. Missing fields stay empty. For a single-load device without a meter, enter rated active and standby power to estimate energy use. The panel labels cumulative estimates separately from measured values.
+- **The account cannot connect.** For `401`, check that the key is valid. For `403`, check home ownership and your application’s IP allowlist. If you configured an allowlist, include the public egress IP used by Homebridge. For persistent `429` responses, increase the polling interval. [Partners FAQ](https://partners-help.goqual.com/)
+
+When reporting a device, include the **model number, plugin version, whether the device was discovered, and the action you tried**. Remove API keys, door PINs, account IDs and device IDs from public posts and logs. [Share migration feedback in issue #84](https://github.com/chazepps/homebridge-hejhome/issues/84) · [Report a bug](https://github.com/chazepps/homebridge-hejhome/issues/new/choose)

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -8,7 +8,8 @@ import { expect, test, vi } from 'vitest';
 
 import register from '../src/index.js';
 import { PartnerAccountStore } from '../src/partner/accounts.js';
-import type { PartnerPlatform } from '../src/partner/platform.js';
+import { PartnerUiRpcServer } from '../src/partner/ui-rpc.js';
+import { PartnerPlatform } from '../src/partner/platform.js';
 
 test('registered platform discovers a Mini and sends HAP writes through the Partners HTTP contract', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'hej-v4-entry-'));
@@ -83,3 +84,31 @@ test('registered platform discovers a Mini and sends HAP writes through the Part
     await rm(dir, { recursive:true, force:true });
   }
 });
+
+
+test('settings RPC recovers when the previous child bridge releases its startup lock', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'hej-v4-handoff-'));
+  const endpoint = path.join(dir, 'hejhome/v4/rpc.json');
+  const previous = new PartnerUiRpcServer(dir, async () => ({}));
+  const events = new Map<string, () => unknown>();
+  const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const api = {
+    user: { storagePath: () => dir },
+    on: (event: string, fn: () => unknown) => events.set(event, fn),
+  };
+  try {
+    await previous.start();
+    const original = await readFile(endpoint, 'utf8');
+    new PartnerPlatform(log as unknown as Logging, { name: 'Hejhome', platform: 'Hejhome' }, api as unknown as API);
+    events.get('didFinishLaunching')!();
+    await vi.waitFor(() => expect(log.error).toHaveBeenCalled());
+    await previous.stop();
+    await vi.waitFor(async () => {
+      expect(await readFile(endpoint, 'utf8')).not.toBe(original);
+    }, { timeout: 6500, interval: 50 });
+  } finally {
+    await events.get('shutdown')?.();
+    await previous.stop();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 10000);
