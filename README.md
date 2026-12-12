@@ -6,7 +6,7 @@
 
 헤이홈의 조명·스위치·플러그·센서를 Apple 홈에서 사용하고 Siri와 홈 자동화에 연결하는 플러그인입니다. Matter를 활성화한 Homebridge에서는 지원 기기를 다른 Matter 컨트롤러에도 연결할 수 있습니다.
 
-**v4 최신 공개 알파는 `4.0.0-alpha.2`입니다.** v4는 헤이홈 파트너스 Open API를 사용합니다. 각 사용자가 자신의 헤이홈 계정을 파트너스에 연결하고 API 키를 발급받아야 합니다. **3.x를 사용 중이라면 업데이트 전에 아래 지원 범위와 이전 절차를 확인하세요.** [알파 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-alpha.2) · [npm 패키지](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
+**v4 최신 공개 베타는 `4.0.0-beta.1`입니다.** v4는 헤이홈 파트너스 Open API를 사용합니다. 각 사용자가 자신의 헤이홈 계정을 파트너스에 연결하고 API 키를 발급받아야 합니다. **3.x를 사용 중이라면 업데이트 전에 아래 지원 범위와 이전 절차를 확인하세요.** [베타 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.1) · [npm 패키지](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
 ## 지원 기기와 연동 한계
 
@@ -27,10 +27,10 @@
 Homebridge **2.4 이상**과 **Node.js 22.13 이상인 22.x, 24.x 또는 26.x**가 필요합니다. Homebridge 1.x에서 2.x 플러그인을 운영 중이라면 기존 환경의 호환성을 먼저 확인하세요. [v2 사용 안내](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
 
 1. **키를 준비합니다.** 파트너스 포털에서 조직을 신청하고, 승인 후 애플리케이션을 만듭니다. 기기를 소유한 헤이홈 계정을 연결한 뒤 API 키를 발급하세요. 키 원문은 발급할 때 한 번 표시됩니다. [파트너스 가이드](https://partners-help.goqual.com/guide.html) · [키 발급 단계](https://partners-help.goqual.com/guide.html#key)
-2. **알파 버전을 설치합니다.** Homebridge의 **플러그인**에서 `@chazepps/homebridge-hejhome`을 찾습니다. 설치된 플러그인은 카드의 **⋮ → 이전 버전 설치**에서 `4.0.0-alpha.2`을 선택할 수 있습니다. Homebridge 플러그인을 전역 npm으로 관리하는 환경에서는 아래 명령을 사용할 수 있습니다.
+2. **베타 버전을 설치합니다.** Homebridge의 **플러그인**에서 `@chazepps/homebridge-hejhome`을 찾습니다. 설치된 플러그인은 카드의 **⋮ → 이전 버전 설치**에서 `4.0.0-beta.1`을 선택할 수 있습니다. Homebridge 플러그인을 전역 npm으로 관리하는 환경에서는 아래 명령을 사용할 수 있습니다.
 
    ```sh
-   npm install -g @chazepps/homebridge-hejhome@4.0.0-alpha.2
+   npm install -g @chazepps/homebridge-hejhome@4.0.0-beta.1
    ```
 
 3. **계정을 연결합니다.** 플러그인 설정의 **계정 → 계정 추가**에서 표시 이름과 API 키를 입력합니다. **키 확인** 후 계정이 맞으면 **이 계정 연결**을 누르세요. 처음 플랫폼을 등록한 경우 화면 안내에 따라 Homebridge를 재시작합니다.

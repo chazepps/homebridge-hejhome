@@ -408,6 +408,12 @@ function labelsChanged(previous: MatterAccessory | undefined, current: MatterAcc
     current.parts?.some((part, index) => previous?.parts?.[index]?.displayName !== part.displayName) === true;
 }
 
+function energyClustersChanged(previous: MatterAccessory, current: MatterAccessory): boolean {
+  return ['electricalPowerMeasurement', 'electricalEnergyMeasurement'].some(
+    cluster => Boolean(previous.clusters?.[cluster]) !== Boolean(current.clusters?.[cluster]),
+  );
+}
+
 export function createPartnerMatterAccessory(api: MatterAPI, d: PartnerMatterDevice, current: Current, send: Send,
   dimmers: Dimmers = () => new MatterDimmingController(), press?: Press, nativeToggle = false): MatterAccessory | null {
   const parts: Part[] = [];
@@ -635,9 +641,8 @@ export class PartnerMatterAdapter {
       if (!this.active.has(uuid)) {
         // A v3 cache can have legacy energy clusters synthesized by the host.
         // The host's restore equality does not compare these implicit clusters.
-        if (previous && !this.states.has(uuid) && ['electricalPowerMeasurement', 'electricalEnergyMeasurement'].some(
-          cluster => Boolean(previous.clusters?.[cluster]) !== Boolean(accessory.clusters?.[cluster]),
-        ) && this.restored.has(uuid)) {
+        // Keep this comparison outside the handler closure scope so each update can release the old definition.
+        if (previous && !this.states.has(uuid) && energyClustersChanged(previous, accessory) && this.restored.has(uuid)) {
           await this.unregister(previous);
           this.restored.delete(uuid);
         }

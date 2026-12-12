@@ -45,7 +45,7 @@ try {
   assert.equal(alias, 'Hejhome');
   await fs.copyFile(new URL('./host-matrix-smoke.mjs', import.meta.url), path.join(work, 'smoke.mjs'));
   for (const phase of [0, 1, 2]) {
-    execFileSync(process.execPath, ['smoke.mjs', String(phase), path.join(work, 'state')], { cwd: work, stdio: 'inherit', timeout: 60000 });
+    execFileSync(process.execPath, ['--expose-gc', 'smoke.mjs', String(phase), path.join(work, 'state')], { cwd: work, stdio: 'inherit', timeout: 60000 });
   }
   console.log('Verified ' + pack.filename + ' (' + paths.length + ' files).');
 } finally {

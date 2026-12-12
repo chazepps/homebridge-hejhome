@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { deviceTypes, MatterStatus } from 'homebridge';
 import { Endpoint, Environment, ServerNode } from '@matter/main';
@@ -53,6 +54,7 @@ const manager = new AccessoryManager();
 const stateManager = new StateManager(accessories, new EventEmitter(), () => false);
 const errors = [];
 const sends = [];
+let lastUpdatedDefinition;
 const api = {
   deviceTypes, status: MatterStatus, uuid: { generate: uuid },
   registerPlatformAccessories: async (plugin, platform, items) => {
@@ -60,7 +62,9 @@ const api = {
       await manager.registerAccessory(plugin, platform, item, deps);
     }
   },
-  updatePlatformAccessories: async () => {},
+  updatePlatformAccessories: async ([definition]) => {
+    lastUpdatedDefinition = new WeakRef(definition);
+  },
   unregisterPlatformAccessories: async (_plugin, _platform, items) => {
     for (const item of items) {
       await manager.unregisterAccessory(item.UUID, deps);
@@ -81,6 +85,26 @@ for (const [key, value] of Object.entries(deviceTypes)) {
   }
 }
 const stubHandlers = (clusters) => Object.fromEntries(Object.keys(clusters ?? {}).map((cluster) => [cluster, {}]));
+
+async function assertPriorDefinitionReleased() {
+  assert.equal(typeof globalThis.gc, 'function', 'Run the Matter package smoke test with --expose-gc.');
+  // A rename makes the adapter pass its current definition to the host without replacing the endpoint.
+  await adapter.upsert({ ...plug, name: 'renamed plug' });
+  const prior = lastUpdatedDefinition;
+  assert.ok(prior, 'The host should receive the renamed definition.');
+  await adapter.upsert(plug);
+  await adapter.upsert(plug);
+
+  // WeakRef targets stay alive through the turn in which they are created or dereferenced.
+  for (let attempt = 0; attempt < 10; attempt++) {
+    await nextTurn();
+    globalThis.gc();
+    if (prior.deref() === undefined) {
+      return;
+    }
+  }
+  assert.fail('Replacing a Matter definition retained the previous command handlers.');
+}
 
 async function restoreCached() {
   for (const serialized of cache.getAllCached()) {
@@ -121,6 +145,7 @@ try {
     assert.equal(stateManager.getAccessoryState(contact.uuid, 'booleanState')?.stateValue, false);
     await behaviorRegistry.executeHandler(multi.uuid + '-part-power2', 'onOff', 'on', {});
     assert.deepEqual(sends, [{ connectionId: 'connection', deviceId: 'switch', body: { desired: [{ instance: '2', onOff: { on: true } }] } }]);
+    await assertPriorDefinitionReleased();
     await fs.writeFile(stateFile, JSON.stringify(identity));
   } else if (phase === 1) {
     await restoreCached();

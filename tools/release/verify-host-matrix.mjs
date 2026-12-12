@@ -184,7 +184,7 @@ async function verifyCell(cell, tarball, candidate, sha256, runId, output, cache
   copyFileSync(new URL('./host-matrix-smoke.mjs', import.meta.url), path.join(directory, 'smoke.mjs'));
   const dataDirectory = path.join(directory, `state-${runId}`);
   for (const phase of [0, 1, 2]) {
-    await runLogged(binary, ['smoke.mjs', String(phase), dataDirectory], { cwd: directory, log, timeoutMs: 60_000 });
+    await runLogged(binary, ['--expose-gc', 'smoke.mjs', String(phase), dataDirectory], { cwd: directory, log, timeoutMs: 60_000 });
   }
   const phases = [0, 1, 2].map((phase) => JSON.parse(readFileSync(path.join(dataDirectory, `phase-${phase}.json`), 'utf8')));
   assert(phases.every((item) => item.plugin === candidate && item.host === cell.host && item.node === version));
