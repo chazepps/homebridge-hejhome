@@ -1,5 +1,16 @@
 **한국어** | [English](README.en.md)
 
+> [!IMPORTANT]
+> **헤이홈 for Web(Square) 종료에 따른 v4 전환 안내**
+>
+> 고퀄은 **2026년 12월 22일 오후 2시(KST)**에 헤이홈 for Web(Square)을 종료한다고 공지했습니다. 이 플러그인의 **3.x는 Square에 의존**하므로, 종료 이후에도 Homebridge에서 헤이홈 연동을 계속 사용하려면 **헤이홈 파트너스 Open API 기반 v4**로 전환해 주세요. [고퀄 공식 공지](https://hej.life/board/free/read.html?no=131487&board_no=1)
+>
+> 현재 공개된 v4는 **`4.0.0-beta.2`**입니다. Homebridge 플러그인 카드의 **⋮ → 이전 버전 설치**에서 이 버전을 선택하세요. 설치 후 **계정 → 계정 추가**에서 본인의 파트너스 API 키로 연결해 주세요. [v4 베타 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.2) · [API 키 발급 가이드](https://partners-help.goqual.com/guide.html#key)
+>
+> **전환 전에 사용 중인 기기의 모델 번호와 자동화를 확인해 주세요.** Partners Open API의 지원 범위가 달라 전동커튼, 일부 스마트 버튼, 카메라 스트리밍, Square 레시피 등 기존에 쓰던 기기나 기능을 v4에서 사용할 수 없을 수 있습니다. 중요한 자동화가 있다면 종료 전에 v4에서 기기 조회와 제어를 테스트해 주세요. [지원 기기와 이전 절차](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.2/README.md)
+>
+> 기기가 목록에 없거나 제어·상태 표시가 기대와 다르면 모델 번호와 재현 방법을 알려주세요. 검토 후 플러그인에서 개선할 수 있는 부분을 반영하겠습니다. [v4 전환 논의 및 피드백](https://github.com/chazepps/homebridge-hejhome/issues/84)
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" alt="헤이홈 로고" height="110">
 </p>
