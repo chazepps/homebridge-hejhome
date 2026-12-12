@@ -3,6 +3,7 @@ import { getDeviceCapability } from '../devices/capabilities.js';
 import { isMomentaryPowerDevice, readVendorPower } from '../devices/power.js';
 import { decodeAirPurifierPower } from '../devices/purifier.js';
 import { calibratePm25 } from '../devices/airQuality.js';
+import { coveringPercent } from '../devices/windowCovering.js';
 import { whiteMiredToTemperaturePercent, whiteTemperaturePercentToMired } from '../lighting/temperature.js';
 import type { MeterProfile } from '../features.js';
 import type { HejDevice } from '../types.js';
@@ -197,7 +198,7 @@ export function createMatterAccessory(
     }
     await send(requirements);
   };
-  const power = (key: string): NonNullable<Handlers['onOff']> => ({
+  const power = (key: string) => ({
     on: () => actuate({ [key]: true }), off: () => actuate({ [key]: false }),
     toggle: async () => {
       const value = kind === 'ir-switch' ? readVendorPower(current())
@@ -209,15 +210,17 @@ export function createMatterAccessory(
       await actuate({ [key]: !value });
     },
   });
-  const powerPart = (key: string, outlet: boolean, index: number): MatterAccessoryPart => ({
-    id: key, displayName: matterLabel(channelNames[key] ?? `${label} ${key.slice('power'.length)}`, 64),
-    deviceType: outlet ? types.OnOffOutlet : types.OnOffLight,
-    clusters: {
-      descriptor: { tagList: [{ mfgCode: null, namespaceId: 7, tag: index,
-        label: matterLabel(channelNames[key] ?? `${label} ${key.slice('power'.length)}`, 64) }] },
-      onOff: typeof state[key] === 'boolean' ? { onOff: state[key] === true } : {},
-    }, handlers: { onOff: power(key) },
-  });
+  const powerPart = (key: string, outlet: boolean, index: number): MatterAccessoryPart => {
+    const name = matterLabel(channelNames[key] ?? `${label} ${key.slice('power'.length)}`, 64, (symbol) => Buffer.byteLength(symbol));
+    return {
+      id: key, displayName: name,
+      deviceType: outlet ? types.OnOffOutlet : types.OnOffLight,
+      clusters: {
+        descriptor: { tagList: [{ mfgCode: null, namespaceId: 7, tag: index, label: name }] },
+        onOff: typeof state[key] === 'boolean' ? { onOff: state[key] === true } : {},
+      }, handlers: { onOff: power(key) },
+    };
+  };
   switch (kind) {
     case 'relay-switch':
     case 'ir-switch':
@@ -264,15 +267,15 @@ export function createMatterAccessory(
       handlers.onOff = {
         on: async () => {
           await dimmer.stop();
-          await lightPower.on!({});
+          await lightPower.on();
         },
         off: async () => {
           await dimmer.stop();
-          await lightPower.off!({});
+          await lightPower.off();
         },
         toggle: async () => {
           await dimmer.stop();
-          await lightPower.toggle!({});
+          await lightPower.toggle();
         },
       };
       const level = async (value: number, withOnOff: boolean) => {
@@ -362,12 +365,14 @@ export function createMatterAccessory(
       }
       break;
     }
-    case 'window-covering':
+    case 'window-covering': {
+      const current = coveringPercent(state.percentState);
+      const target = coveringPercent(state.percentControl) ?? current;
       accessory.deviceType = types.WindowCovering;
       clusters.windowCovering = {
         type: 0, endProductType: 0, configStatus: { operational: true, onlineReserved: true, liftPositionAware: true },
-        currentPositionLiftPercent100ths: closedPercent(state.percentState),
-        targetPositionLiftPercent100ths: closedPercent(state.percentControl ?? state.percentState),
+        currentPositionLiftPercent100ths: closedPercent(current),
+        targetPositionLiftPercent100ths: closedPercent(target),
       };
       handlers.windowCovering = {
         upOrOpen: () => actuate({ percentControl: 100 }), downOrClose: () => actuate({ percentControl: 0 }),
@@ -377,6 +382,7 @@ export function createMatterAccessory(
         },
       };
       break;
+    }
     case 'temperature-humidity-sensor':
       accessory.parts = [
         { id: 'temperature', deviceType: types.TemperatureSensor, clusters: {
@@ -467,19 +473,19 @@ function measurement(value: unknown, min: number, max: number): number | null {
   const parsed = number(value);
   return parsed === null || parsed < min || parsed > max ? null : Math.round(parsed * 100);
 }
-function closedPercent(value: unknown): number | null {
-  const parsed = number(value);
-  return parsed === null ? null : Math.round((100 - Math.max(0, Math.min(100, parsed))) * 100);
+function closedPercent(openPercent: number | undefined): number | null {
+  return openPercent === undefined ? null : Math.round((100 - openPercent) * 100);
 }
 function isColorMode(mode: unknown): boolean {
   return mode === 'COLOR' || mode === 'COLOUR';
 }
-function matterLabel(name: string, maxLength = 32): string {
-  // Parent nodeLabel allows 32 UTF-16 code units; part semantic-tag labels allow 64.
+function matterLabel(name: string, maxLength = 32, measure = (symbol: string) => symbol.length): string {
   // Iterate code points so truncation never leaves half of a surrogate pair.
   let result = '';
+  let length = 0;
   for (const symbol of name) {
-    if (result.length + symbol.length > maxLength) {
+    length += measure(symbol);
+    if (length > maxLength) {
       break;
     }
     result += symbol;
