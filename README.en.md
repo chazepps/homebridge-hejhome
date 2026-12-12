@@ -6,7 +6,7 @@
 
 Use Hejhome lights, switches, plugs and sensors in Apple Home, Siri and home automations. A Matter-enabled Homebridge can also expose supported devices to other Matter controllers.
 
-**The current public v4 beta is `4.0.0-beta.1`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Alpha release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.1) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
+**The current public v4 beta is `4.0.0-beta.2`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Beta release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.2) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
 ## Device support and limitations
 
@@ -27,10 +27,10 @@ Door locks report their lock state. Device settings offer access logs, alarms an
 Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
 
 1. **Get a key.** Apply for an organization in the Partners portal. Once approved, create an application, link the Hejhome account that owns the devices, and issue an API key. The portal displays the full key once. [Portal guide](https://partners-help.goqual.com/guide.html) · [Key issuance](https://partners-help.goqual.com/guide.html#key)
-2. **Install the beta.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. For an installed plugin, open the card’s **⋮ → Install Previous Version** and select `4.0.0-beta.1`. For installations managed with global npm, run the following command.
+2. **Install the beta.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. For an installed plugin, open the card’s **⋮ → Install Previous Version** and select `4.0.0-beta.2`. For installations managed with global npm, run the following command.
 
    ```sh
-   npm install -g @chazepps/homebridge-hejhome@4.0.0-beta.1
+   npm install -g @chazepps/homebridge-hejhome@4.0.0-beta.2
    ```
 
 3. **Link the account.** Open **Accounts → Add account** in plugin settings, enter a display name and API key, then choose **Verify key**. Check the account and select **Connect account**. Restart Homebridge when prompted after first registering the platform.
