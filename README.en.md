@@ -1,5 +1,16 @@
 [한국어](README.md) | **English**
 
+> [!IMPORTANT]
+> **Migrate to v4 before Hejhome for Web (Square) shuts down**
+>
+> GOQUAL announced that Hejhome for Web (Square) will shut down on **December 22, 2026 at 2:00 p.m. KST**. Plugin **3.x relies on Square**. To keep using Hejhome devices in Homebridge after the shutdown, migrate to **v4**, which uses the **Hejhome Partners Open API**. [Official announcement in Korean](https://hej.life/board/free/read.html?no=131487&board_no=1)
+>
+> The current v4 test release is **`4.0.0-beta.2`**. In Homebridge, choose **⋮ → Install Previous Version** on the plugin card and select that version. Then add your account in the plugin settings using your own Partners API key. [v4 beta release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.2) · [API key guide](https://partners-help.goqual.com/guide.html#key)
+>
+> **Check your device model numbers and automations before upgrading.** The Partners API has different coverage. Some devices and features you use today, including motorized curtains, certain smart buttons, camera streaming, and Square recipes, may be unavailable in v4. Test discovery and control for any devices your automations depend on before the shutdown. [Supported devices and migration guide](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.2/README.en.md)
+>
+> If a device is missing or its controls or status do not work as expected, share its model number and steps to reproduce the issue. Feedback will help us prioritize improvements. [v4 migration discussion and feedback](https://github.com/chazepps/homebridge-hejhome/issues/84)
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" alt="Hejhome logo" height="110">
 </p>
