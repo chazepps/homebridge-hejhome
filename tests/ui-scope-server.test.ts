@@ -5,7 +5,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { SessionStore, sessionFingerprint } from '../src/storage/sessionStore.js';
 
-const bridge = vi.hoisted(() => ({ storage: '', config: '', instance: null as unknown,
+const bridge = vi.hoisted(() => ({ storage: '', config: '', instance: null as unknown, pendingLogs: [] as Promise<void>[],
   handlers: new Map<string, (payload: unknown) => Promise<unknown>>() }));
 const vendor = vi.hoisted(() => ({ failFamilies: false, failRooms: new Set<number>() }));
 vi.mock('@homebridge/plugin-ui-utils', () => ({
@@ -29,6 +29,18 @@ vi.mock('@homebridge/plugin-ui-utils', () => ({
     ready() {}
   },
 }));
+vi.mock('../dist/storage/logStore.js', async (importOriginal) => {
+  const { LogStore } = await importOriginal<typeof import('../src/storage/logStore.js')>();
+  return {
+    LogStore: class extends LogStore {
+      override append(...args: Parameters<LogStore['append']>) {
+        const pending = super.append(...args);
+        bridge.pendingLogs.push(pending);
+        return pending;
+      }
+    },
+  };
+});
 vi.mock('../dist/hej/rest.js', () => ({
   HejRestClient: class {
     async getFamilies() {
@@ -97,7 +109,7 @@ afterEach(async () => {
   }
   unwatchFile(path.join(directory, 'hejhome', 'runtime-status.json'));
   unwatchFile(path.join(directory, 'hejhome', 'session.json'));
-  await new Promise((resolve) => setTimeout(resolve, 30));
+  await Promise.allSettled(bridge.pendingLogs.splice(0));
   await fs.rm(directory, { recursive: true, force: true });
 });
 
