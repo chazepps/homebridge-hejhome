@@ -5,9 +5,9 @@
 >
 > GOQUAL announced that Hejhome for Web (Square) will shut down on **December 22, 2026 at 2:00 p.m. KST**. Plugin **3.x relies on Square**. To keep using Hejhome devices in Homebridge after the shutdown, migrate to **v4**, which uses the **Hejhome Partners Open API**. [Official announcement in Korean](https://hej.life/board/free/read.html?no=131487&board_no=1)
 >
-> The current v4 test release is **`4.0.0-beta.3`**. In Homebridge, choose **⋮ → Install Previous Version** on the plugin card and select that version. Then add your account in the plugin settings using your own Partners API key. [v4 beta release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.3) · [API key guide](https://partners-help.goqual.com/guide.html#key)
+> The current v4 test release is **`4.0.0-beta.4`**. In Homebridge, choose **⋮ → Install Previous Version** on the plugin card and select that version. Then add your account in the plugin settings using your own Partners API key. [v4 beta release](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.4) · [API key guide](https://partners-help.goqual.com/guide.html#key)
 >
-> **Check your device model numbers and automations before upgrading.** The Partners API has different coverage. Some devices and features you use today, including motorized curtains, certain smart buttons, camera streaming, and Square recipes, may be unavailable in v4. Test discovery and control for any devices your automations depend on before the shutdown. [Supported devices and migration guide](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.3/README.en.md)
+> **Check your device model numbers and automations before upgrading.** The Partners API has different coverage. Some devices and features you use today, including motorized curtains, certain smart buttons, camera streaming, and Square recipes, may be unavailable in v4. Test discovery and control for any devices your automations depend on before the shutdown. [Supported devices and migration guide](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.4/README.en.md)
 >
 > If a device is missing or its controls or status do not work as expected, share its model number and steps to reproduce the issue. Feedback will help us prioritize improvements. [v4 migration discussion and feedback](https://github.com/chazepps/homebridge-hejhome/issues/84)
 
@@ -34,7 +34,7 @@ A Hejhome account and an internet connection are required. Device control uses t
 > **New in 3.1** — Add recipes in the Hejhome app and enable them in the plugin settings to run them with one button press in Apple Home.
 
 > **Version 3.2 stable**
-> Stable **3.2.1** uses `latest` and includes improved Mini smart plug discovery and curtain state reporting. **Homebridge 2.4 or later** is required. To keep using Homebridge 1.x or plugin v2, select **2.1.3** in the version picker.
+> Stable **3.2.2** uses `latest` and includes improved Mini smart plug discovery and curtain state reporting. **Homebridge 2.4 or later** is required. To keep using Homebridge 1.x or plugin v2, select **2.1.3** in the version picker.
 
 Existing Matter-device restoration and initial battery-reporting improvements are retained. Adding power-strip child ports while running requires the separate Homebridge 2.4.0 compatibility patch. See the [restart and administrator guide](docs/product-specs/3.0-beta-guide.md#재시작-뒤-장치-유지). A normal plugin update does not modify Homebridge core automatically.
 
@@ -101,14 +101,14 @@ Remote, air-conditioner and air-purifier controls on the plugin settings page re
 
 ### 2. Install the plugin
 
-Find `@chazepps/homebridge-hejhome` in the **Plugins** section of Homebridge UI and install it, or select **Update**. The stable `latest` channel installs **3.2.1**.
+Find `@chazepps/homebridge-hejhome` in the **Plugins** section of Homebridge UI and install it, or select **Update**. The stable `latest` channel installs **3.2.2**.
 
 | Choice | Version | How to install |
 | --- | --- | --- |
-| Stable v3 | `3.2.1` (`latest`) | Normal installation or update |
+| Stable v3 | `3.2.2` (`latest`) | Normal installation or update |
 | Previous v2 | `2.1.3` | Choose Install Previous Version from the plugin menu |
 
-Open **Install Previous Version** (or Install Alternate Version, depending on the UI) from the plugin menu to choose a version. If you currently use the 3.2 beta, select **3.2.1** to move to stable. Each installation runs one selected version.
+Open **Install Previous Version** (or Install Alternate Version, depending on the UI) from the plugin menu to choose a version. If you currently use the 3.2 beta, select **3.2.2** to move to stable. Each installation runs one selected version.
 
 <details>
 <summary>Build and test a package from source</summary>
@@ -126,7 +126,7 @@ npm pack --ignore-scripts
 Transfer the generated package to the Homebridge installation environment and install it.
 
 ```sh
-npm install -g ./chazepps-homebridge-hejhome-3.2.1.tgz
+npm install -g ./chazepps-homebridge-hejhome-3.2.2.tgz
 ```
 
 Restart Homebridge or the relevant child bridge, then reopen the plugin settings. This installs a local package without publishing it to npm.
