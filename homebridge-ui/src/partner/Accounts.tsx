@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { NumericInput, parseNumericValue } from './NumericInput';
 import { BackButton } from './BackButton';
-import { useT, request, runtimeFor, type Account, type Actions, type RuntimeAccount, type Snapshot } from './model';
+import { restoreNavigationFocus, useT, request, runtimeFor, type Account, type Actions, type RuntimeAccount, type Snapshot } from './model';
 
 interface Props extends Actions {
   data: Snapshot;
@@ -445,7 +445,7 @@ export function Accounts(props: Props) {
             label={t('계정 목록으로', 'Back to accounts')}
             onBack={() => {
               setId('');
-              requestAnimationFrame(() => document.getElementById('account-' + account.id)?.focus());
+              restoreNavigationFocus(() => document.getElementById('account-' + account.id)?.focus());
             }}
           />
         </div>

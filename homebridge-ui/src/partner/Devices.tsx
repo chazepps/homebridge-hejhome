@@ -4,7 +4,7 @@ import { BackButton } from './BackButton';
 import { Controls, Observations, title } from './Controls';
 import { Door } from './Door';
 import { Estimates } from './Estimates';
-import { identity, runtimeFor, useT, type Actions, type Snapshot, type Role, type Visibility } from './model';
+import { identity, restoreNavigationFocus, runtimeFor, useT, type Actions, type Snapshot, type Role, type Visibility } from './model';
 
 import {
   DeviceIcon,
@@ -180,7 +180,7 @@ export function Devices(props: Props) {
             label={t('장치 목록으로', 'Back to devices')}
             onBack={() => {
               setDetail('');
-              requestAnimationFrame(() =>
+              restoreNavigationFocus(() =>
                 (
                   document.getElementById(origin.current) ?? document.querySelector<HTMLElement>('.dp-heading h1')
                 )?.focus(),

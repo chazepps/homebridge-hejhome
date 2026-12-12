@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Cross2Icon, HamburgerMenuIcon, MagnifyingGlassIcon, MixerHorizontalIcon, PersonIcon, QuestionMarkCircledIcon } from '@radix-ui/react-icons';
-import { identity, runtimeFor, useT, type Snapshot } from './model';
+import { identity, restoreNavigationFocus, runtimeFor, useT, type Snapshot } from './model';
 import type { ReactNode, TouchEvent } from 'react';
 import hejhomeWordmark from '../../../branding/hejhome-wordmark.svg';
 
@@ -92,7 +92,7 @@ export function WorkspaceNavigation({ data, current, busy, onNavigate, children 
     setDrawer(false);
     onNavigate(destination);
     if (compact || query.trim()) {
-      requestAnimationFrame(() => {
+      restoreNavigationFocus(() => {
         const heading = content.current?.querySelector<HTMLElement>('h1');
         if (heading) {
           heading.tabIndex = -1;

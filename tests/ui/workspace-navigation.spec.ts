@@ -27,6 +27,34 @@ test('global search opens a device, account and setting directly', async ({ page
   await expect(page.getByRole('checkbox', { name: '적응형 조명' })).toBeVisible();
 });
 
+test('pending navigation does not steal focus from a new search', async ({ page }) => {
+  await page.evaluate(installUiHost, { configured: true });
+  await page.setContent(fragment);
+  const search = page.getByRole('searchbox', { name: '통합 검색' });
+  await search.fill('우리 집 계정');
+  const result = page.getByRole('navigation').getByRole('button', { name: /우리 집.*계정/ });
+  await expect(result).toBeEnabled();
+  const advanceFrame = await page.evaluateHandle(() => {
+    const nativeFrame = window.requestAnimationFrame;
+    const queued: FrameRequestCallback[] = [];
+    window.requestAnimationFrame = (callback) => queued.push(callback);
+    return () => {
+      window.requestAnimationFrame = nativeFrame;
+      for (const callback of queued) {
+        callback(performance.now());
+      }
+    };
+  });
+  await result.click();
+  await expect(page.getByRole('heading', { name: '우리 집', exact: true })).toBeVisible();
+  await search.fill('Matter');
+  await expect(search).toBeFocused();
+  await advanceFrame.evaluate((run) => run());
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('checkbox', { name: '적응형 조명' })).toBeVisible();
+});
+
 test('narrow touch layout opens the drawer on an edge swipe, keeps input at 16px and restores focus', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 720 });
   await page.evaluate(installUiHost, { configured: true, theme: 'dark' });

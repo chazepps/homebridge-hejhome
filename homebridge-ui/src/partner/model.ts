@@ -52,6 +52,15 @@ export interface Snapshot {
 export type Translate = (ko: string, en: string) => string;
 export const Language = createContext<Translate>((ko) => ko);
 export const useT = () => useContext(Language);
+export function restoreNavigationFocus(focus: () => void) {
+  const origin = document.activeElement;
+  requestAnimationFrame(() => {
+    if (document.activeElement === origin || document.activeElement === document.body) {
+      focus();
+    }
+  });
+}
+
 export function identity(accountId: string, deviceId: string) {
   return JSON.stringify([accountId, deviceId]);
 }
