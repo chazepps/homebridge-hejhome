@@ -5,9 +5,9 @@
 >
 > 고퀄은 **2026년 12월 22일 오후 2시(KST)**에 헤이홈 for Web(Square)을 종료한다고 공지했습니다. 이 플러그인의 **3.x는 Square에 의존**하므로, 종료 이후에도 Homebridge에서 헤이홈 연동을 계속 사용하려면 **헤이홈 파트너스 Open API 기반 v4**로 전환해 주세요. [고퀄 공식 공지](https://hej.life/board/free/read.html?no=131487&board_no=1)
 >
-> 현재 공개된 v4는 **`4.0.0-beta.2`**입니다. Homebridge 플러그인 카드의 **⋮ → 이전 버전 설치**에서 이 버전을 선택하세요. 설치 후 **계정 → 계정 추가**에서 본인의 파트너스 API 키로 연결해 주세요. [v4 베타 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.2) · [API 키 발급 가이드](https://partners-help.goqual.com/guide.html#key)
+> 현재 공개된 v4는 **`4.0.0-beta.3`**입니다. Homebridge 플러그인 카드의 **⋮ → 이전 버전 설치**에서 이 버전을 선택하세요. 설치 후 **계정 → 계정 추가**에서 본인의 파트너스 API 키로 연결해 주세요. [v4 베타 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.0-beta.3) · [API 키 발급 가이드](https://partners-help.goqual.com/guide.html#key)
 >
-> **전환 전에 사용 중인 기기의 모델 번호와 자동화를 확인해 주세요.** Partners Open API의 지원 범위가 달라 전동커튼, 일부 스마트 버튼, 카메라 스트리밍, Square 레시피 등 기존에 쓰던 기기나 기능을 v4에서 사용할 수 없을 수 있습니다. 중요한 자동화가 있다면 종료 전에 v4에서 기기 조회와 제어를 테스트해 주세요. [지원 기기와 이전 절차](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.2/README.md)
+> **전환 전에 사용 중인 기기의 모델 번호와 자동화를 확인해 주세요.** Partners Open API의 지원 범위가 달라 전동커튼, 일부 스마트 버튼, 카메라 스트리밍, Square 레시피 등 기존에 쓰던 기기나 기능을 v4에서 사용할 수 없을 수 있습니다. 중요한 자동화가 있다면 종료 전에 v4에서 기기 조회와 제어를 테스트해 주세요. [지원 기기와 이전 절차](https://github.com/chazepps/homebridge-hejhome/blob/v4.0.0-beta.3/README.md)
 >
 > 기기가 목록에 없거나 제어·상태 표시가 기대와 다르면 모델 번호와 재현 방법을 알려주세요. 검토 후 플러그인에서 개선할 수 있는 부분을 반영하겠습니다. [v4 전환 논의 및 피드백](https://github.com/chazepps/homebridge-hejhome/issues/84)
 
@@ -34,7 +34,7 @@
 > **새 기능 · 3.1** — 헤이홈 앱에서 레시피를 추가하고 플러그인 설정에서 켜면, Apple Home에서 버튼 한 번으로 실행할 수 있습니다.
 
 > **3.2 정식 버전**
-> 정식 **3.2.0**은 `latest` 채널입니다. 스마트 플러그 Mini 검색 개선과 전동커튼 상태 보정이 포함됐습니다. **Homebridge 2.4 이상**이 필요합니다. Homebridge 1.x를 사용하거나 v2를 유지하려면 버전 선택 화면에서 **2.1.3**을 선택하세요.
+> 정식 **3.2.1**은 `latest` 채널입니다. 스마트 플러그 Mini 검색 개선과 전동커튼 상태 보정이 포함됐습니다. **Homebridge 2.4 이상**이 필요합니다. Homebridge 1.x를 사용하거나 v2를 유지하려면 버전 선택 화면에서 **2.1.3**을 선택하세요.
 
 기존 Matter 장치의 재시작 복원과 배터리 첫 보고 보완도 포함합니다. 실행 중 멀티탭 하위 포트 추가에는 별도의 Homebridge 2.4.0 호환성 보완이 필요합니다. [재시작 및 관리자용 호환성 안내](docs/product-specs/3.0-beta-guide.md#재시작-뒤-장치-유지)를 확인하세요. 일반 플러그인 업데이트가 Homebridge 코어를 자동으로 수정하지는 않습니다.
 
@@ -101,14 +101,14 @@ Homebridge 자체를 베타로 바꾸거나 관리 화면의 알파 버전을 �
 
 ### 2. 플러그인 설치
 
-Homebridge 관리 화면의 **플러그인** 메뉴에서 `@chazepps/homebridge-hejhome`을 찾아 설치하거나 **업데이트**를 누릅니다. 정식 `latest` 채널의 **3.2.0**이 설치됩니다.
+Homebridge 관리 화면의 **플러그인** 메뉴에서 `@chazepps/homebridge-hejhome`을 찾아 설치하거나 **업데이트**를 누릅니다. 정식 `latest` 채널의 **3.2.1**이 설치됩니다.
 
 | 선택 | 버전 | 설치 방법 |
 | --- | --- | --- |
-| 정식 v3 | `3.2.0` (`latest`) | 일반 설치·업데이트 |
+| 정식 v3 | `3.2.1` (`latest`) | 일반 설치·업데이트 |
 | 이전 v2 | `2.1.3` | 플러그인 메뉴 → 이전 버전 설치에서 선택 |
 
-설치된 플러그인의 메뉴에서 **이전 버전 설치**(관리 화면에 따라 다른 버전 설치)를 열면 버전을 선택할 수 있습니다. 3.2 베타를 사용 중이라면 **3.2.0**을 선택해 정식으로 전환하세요. 한 설치에는 선택한 버전 하나가 적용됩니다.
+설치된 플러그인의 메뉴에서 **이전 버전 설치**(관리 화면에 따라 다른 버전 설치)를 열면 버전을 선택할 수 있습니다. 3.2 베타를 사용 중이라면 **3.2.1**을 선택해 정식으로 전환하세요. 한 설치에는 선택한 버전 하나가 적용됩니다.
 
 <details>
 <summary>소스에서 패키지를 만들어 시험하려면</summary>
@@ -126,7 +126,7 @@ npm pack --ignore-scripts
 생성된 패키지를 Homebridge 설치 환경으로 옮겨 설치합니다.
 
 ```sh
-npm install -g ./chazepps-homebridge-hejhome-3.2.0.tgz
+npm install -g ./chazepps-homebridge-hejhome-3.2.1.tgz
 ```
 
 Homebridge 또는 해당 하위 브리지를 다시 시작하고 설정 화면을 다시 여세요. 이 방법은 npm에 공개 게시하지 않고 패키지를 설치하는 방법입니다.
