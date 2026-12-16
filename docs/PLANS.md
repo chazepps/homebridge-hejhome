@@ -1,6 +1,10 @@
 # Plans
 
-## Build Plan
+## Hejhome v4
+
+[파트너스 API v4 구현 계획 및 기능표](exec-plans/2026-12-01-v4-partners-openapi.md)에서 계정, 기기 제어, 도어락 관리, 호환성과 실기기 검증 범위를 추적합니다.
+
+## Historical v3 build plan
 
 1. Maintain official Homebridge dynamic platform gates.
 2. Keep login UI sequence locked by Playwright.
@@ -34,4 +38,4 @@ Recent UI state, login recovery and automatic discovery review findings have bee
 
 ## Release Plan
 
-Tags must match package and lockfile versions. Numbered beta versions publish only to `beta`; stable versions require an explicit `latest` package configuration. Node 22/24/26 checks gate publication.
+Tags must match package and lockfile versions. Numbered alpha and beta versions require their corresponding `alpha` and `beta` npm tags. Stable versions require an explicit `latest` package configuration. Node 22/24/26 checks gate publication.

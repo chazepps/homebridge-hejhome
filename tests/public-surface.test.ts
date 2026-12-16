@@ -82,8 +82,9 @@ describe('public project surface', () => {
     expect(fs.existsSync(path.join(root, 'branding/icon.png'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'branding/logo.png'))).toBe(true);
     expect(readme).toContain('https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png');
-    expect(readme).toContain('## 2.x에서 업데이트하기');
-    expect(readme).toContain('### v2로 돌아가기');
+    expect(readme).toContain('## 3.x에서 업데이트하기');
+    expect(readme).toContain('액세서리 캐시');
+    expect(readme).toContain('https://partners-help.goqual.com/guide.html#key');
     expect(issueTemplateConfig).not.toMatch(/YOUR_CHANNEL_HERE|blank_issues_enabled:\s*#/);
   });
 

@@ -1,4 +1,10 @@
-# Hejhome Web API Notes
+# Hejhome API notes
+
+## Partners Open API (v4 plugin)
+
+The production plugin uses the [official API](https://developers.goqual.com/). The [v4 feature and operation inventory](../exec-plans/2026-12-01-v4-partners-openapi.md) records the API contract and bridge mapping.
+
+## Square Web API notes (v3 plugin)
 
 > Status: redacted API analysis for the Homebridge plugin
 

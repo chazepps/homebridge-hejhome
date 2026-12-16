@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { API } from 'homebridge';
 
 import initializePlugin from '../src/index.js';
-import { HejhomePlatform } from '../src/platform.js';
+import { PartnerPlatform } from '../src/partner/platform.js';
 import { PLATFORM_NAME, PLUGIN_NAME } from '../src/settings.js';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -57,7 +57,7 @@ describe('Homebridge official plugin gates', () => {
     const registerPlatform = vi.fn();
     initializePlugin({ registerPlatform } as unknown as API);
     const schema = readJson<{ pluginAlias: string }>('config.schema.json');
-    expect(registerPlatform).toHaveBeenCalledExactlyOnceWith(schema.pluginAlias, HejhomePlatform);
+    expect(registerPlatform).toHaveBeenCalledExactlyOnceWith(schema.pluginAlias, PartnerPlatform);
   });
 
   test('all schema required declarations use object-level arrays of existing property names', () => {

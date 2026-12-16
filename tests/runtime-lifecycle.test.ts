@@ -50,6 +50,7 @@ vi.mock('../src/hej/rest.js', () => ({ HejRestClient: class {
 } }));
 // Lifecycle checks keep real session, snapshot and status I/O; log-file behavior has its own storage tests.
 vi.mock('../src/storage/logStore.js', () => ({ LogStore: class {
+  flush = vi.fn(async () => undefined);
   append = vi.fn(async () => undefined);
 } }));
 vi.mock('../src/hej/realtime.js', () => ({ HejRealtimeClient: class {
