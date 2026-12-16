@@ -77,15 +77,17 @@ test('old Matter cache requires a binding and unconfirmed controls fail without 
   await expect(adapter.upsert(d)).rejects.toThrow('identity');
   await adapter.upsert({ ...d,adoptLegacy:true });
   await expect(registered[0]!.handlers!.onOff!.on!({})).rejects.toThrow('confirmed');
+  send.mockResolvedValueOnce({ outcome:'already-matched' });
+  await expect(registered[0]!.handlers!.onOff!.off!({})).resolves.toBeUndefined();
   await adapter.unavailable(d.uuid);
   await expect(registered[0]!.handlers!.onOff!.on!({})).rejects.toThrow('unavailable');
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
   await expect(adapter.upsert({ ...d, connectionId:'other' })).rejects.toThrow('identity');
   await adapter.remove(d.uuid);
   expect(api.unregisterPlatformAccessories).toHaveBeenCalledTimes(1);
   await adapter.upsert(d);
   await expect(registered[0]!.handlers!.onOff!.on!({})).rejects.toThrow('unavailable');
-  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledTimes(2);
   adapter.dispose();
 });
 

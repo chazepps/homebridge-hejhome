@@ -37,7 +37,7 @@ export interface RuntimeAccountSnapshot {
 
 export interface PartnerRuntimeSnapshot { version: 1; accounts: RuntimeAccountSnapshot[] }
 export type PartnerControlOrigin = 'hap' | 'matter' | 'ui';
-export interface PartnerCommandResult { outcome: 'confirmed' | 'accepted' | 'unconfirmed' | 'unknown' }
+export interface PartnerCommandResult { outcome: 'confirmed' | 'already-matched' | 'accepted' | 'unconfirmed' | 'unknown' }
 
 interface Options {
   onChange?: (snapshot: PartnerRuntimeSnapshot) => void;
@@ -185,6 +185,17 @@ function rememberReported(history: CapabilityState[], reports: CapabilityState[]
     known.set(key, result);
   }
   return [...known.values()];
+}
+
+// Some switches only timestamp transitions. An unchanged online channel can
+// satisfy an idempotent Matter write without proving a new device report.
+function matchingPowerTime(states: CapabilityState[], target: CapabilityCommand) {
+  const power = states.find(s => s.instance === target.instance && s.onOff && !s.readStatus);
+  if (!power || typeof target.onOff?.on !== 'boolean' || power.onOff?.on !== target.onOff.on
+    || !states.some(s => !s.readStatus && s.onlineStatus?.online === true)) {
+    return undefined;
+  }
+  return timestamp(power, 'on', 'received');
 }
 
 // A query returning the previously cached target is not evidence of a new device report.
@@ -649,7 +660,13 @@ export class PartnerRuntime {
       if (result.outcome === 'unknown' || !readable.length) {
         return result;
       }
-      for (const wait of [0, 450, 1100]) {
+      const power = origin === 'matter' && desired.length === 1 && readable.length === 1 && desired[0]?.onOff
+        ? desired[0] : undefined;
+      const initial = power && matchingPowerTime(baseline, power);
+      let unchanged = Number.isFinite(initial);
+      // Leave time for the device to report after 202. Never resend the POST.
+      const waits = power ? [600, 1100] : [0, 450, 1100];
+      for (const [index, wait] of waits.entries()) {
         if (!this.active(account) || account.blockedUntil > Date.now()) {
           break;
         }
@@ -675,6 +692,13 @@ export class PartnerRuntime {
         }
         this.apply(account, current, row, seq);
         this.changed();
+        if (power && unchanged) {
+          unchanged = current.available && matchingPowerTime(row.reported, power) === initial
+            && matchingPowerTime(current.reported, power) === initial;
+          if (unchanged && index === waits.length - 1) {
+            return { outcome: 'already-matched' };
+          }
+        }
         if (current.available && matches(readable, current.reported, baseline, sentAt)) {
           return { outcome: 'confirmed' };
         }

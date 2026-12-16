@@ -182,6 +182,23 @@ describe('PartnerRuntime', () => {
     expect(cached.accounts[0].devices[0].available).toBe(false);
     expect(cached.accounts[0].devices[0].reported).toEqual(reported(false));
   });
+  it('accepts repeated Matter off only when the same channel stays off across all readbacks', async () => {
+    const off = { instance: '2', onOff: { on: false }, fieldReceivedAt: { on: '2026-11-18T15:29:29.520+09:00' } };
+    const row = { deviceId: 'same', reported: [off, { onlineStatus: { online: true } }] };
+    a.listDeviceCapabilities.mockResolvedValueOnce([{ type: 'onOff', instance: '2', access: 'READ_WRITE', writableFields: ['on'] }]);
+    a.listDeviceStates.mockResolvedValueOnce([row]);
+    await runtime.refresh('A', true);
+    const send = () => runtime.control('A', 'same', [{ instance: '2', onOff: { on: false } }], 'matter');
+    for (let i = 0; i < 2; i++) {
+      a.getDeviceState.mockResolvedValueOnce(row);
+    }
+    expect(await send()).toEqual({ outcome: 'already-matched' });
+    expect(a.controlDevice).toHaveBeenCalledTimes(1);
+    expect(a.getDeviceState).toHaveBeenCalledTimes(2);
+    a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [] })
+      .mockResolvedValueOnce(row);
+    expect(await send()).toEqual({ outcome: 'unconfirmed' });
+  });
   it('requires a genuinely new observation when the last report already matched the target', async () => {
     const initial = { onOff: { on: true }, fieldReceivedAt: { on: '2026-01-01T00:00:00Z' } };
     a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [initial] }]);

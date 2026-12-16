@@ -588,7 +588,7 @@ export class PartnerMatterAdapter {
         // Matter commits actuator state after handler success. Readback, not an HTTP
         // acceptance alone, must authorise that commit.
         const result = await this.control(device.connectionId, device.deviceId, { desired });
-        if (result.outcome !== 'confirmed') {
+        if (result.outcome !== 'confirmed' && result.outcome !== 'already-matched') {
           throw new this.api.status.Failure('The device has not confirmed the requested state.');
         }
         // The host commits after the plugin handler resolves (toggle may even flip a
