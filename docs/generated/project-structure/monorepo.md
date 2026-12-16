@@ -14,6 +14,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   └── settings.json
 ├── ARCHITECTURE.md
 ├── branding
+│   ├── hejhome-wordmark.svg
 │   ├── icon.png
 │   └── logo.png
 ├── config.schema.json
@@ -28,6 +29,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   │   ├── 2026-10-03-homebridge-scope-migration.md
 │   │   ├── 2026-10-03-homebridge-scope-transfer-request.md
 │   │   ├── 2026-11-03-device-personalization.md
+│   │   ├── 2026-12-01-v4-partners-openapi.md
 │   │   └── README.md
 │   ├── FRONTEND.md
 │   ├── generated
@@ -66,6 +68,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 ├── DOCUMENTATION_REFACTORING.md
 ├── eslint.config.js
 ├── homebridge-ui
+│   ├── partner-migration.js
 │   ├── public
 │   │   └── index.html
 │   ├── server.js
@@ -94,6 +97,32 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   │   │   ├── Help.tsx
 │   │   │   ├── Power.tsx
 │   │   │   └── settings-helpers.ts
+│   │   ├── partner
+│   │   │   ├── Accounts.tsx
+│   │   │   ├── App.tsx
+│   │   │   ├── BackButton.tsx
+│   │   │   ├── BridgeSettings.tsx
+│   │   │   ├── Controls.tsx
+│   │   │   ├── DevicePresentation.tsx
+│   │   │   ├── devices-layout.css
+│   │   │   ├── Devices.tsx
+│   │   │   ├── Door.tsx
+│   │   │   ├── Estimates.tsx
+│   │   │   ├── host.ts
+│   │   │   ├── IssueReport.tsx
+│   │   │   ├── LanguageSetting.tsx
+│   │   │   ├── locales
+│   │   │   │   ├── ja.json
+│   │   │   │   ├── zh-Hans.json
+│   │   │   │   └── zh-Hant.json
+│   │   │   ├── localization.ts
+│   │   │   ├── Migration.tsx
+│   │   │   ├── model.ts
+│   │   │   ├── NumericInput.tsx
+│   │   │   ├── theme.css
+│   │   │   ├── ui.css
+│   │   │   ├── workspace.css
+│   │   │   └── WorkspaceNavigation.tsx
 │   │   └── styles.css
 │   └── tsconfig.json
 ├── LICENSE
@@ -124,16 +153,32 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── index.ts
 │   ├── lighting
 │   │   ├── adaptive.ts
+│   │   ├── matterDimming.ts
 │   │   └── temperature.ts
 │   ├── matter
 │   │   ├── accessory.ts
 │   │   ├── adapter.ts
+│   │   ├── estimateAccuracy.ts
 │   │   ├── metering.ts
 │   │   └── scenes.ts
 │   ├── media
 │   │   ├── cameraSignalling.ts
 │   │   ├── irHapButtons.ts
 │   │   └── irRemoteCommands.ts
+│   ├── partner
+│   │   ├── accounts.ts
+│   │   ├── client.ts
+│   │   ├── diagnostics.ts
+│   │   ├── estimated-energy.ts
+│   │   ├── hap.ts
+│   │   ├── ir-buttons.ts
+│   │   ├── matter.ts
+│   │   ├── migration.ts
+│   │   ├── platform.ts
+│   │   ├── runtime-validation.ts
+│   │   ├── runtime.ts
+│   │   ├── types.ts
+│   │   └── ui-rpc.ts
 │   ├── platform.ts
 │   ├── platformAccessory.ts
 │   ├── runtime
@@ -148,6 +193,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── storage
 │   │   ├── deviceSnapshotStore.ts
 │   │   ├── estimatedEnergyStore.ts
+│   │   ├── fileLock.ts
 │   │   ├── logStore.ts
 │   │   └── sessionStore.ts
 │   ├── types.ts
@@ -190,6 +236,17 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── matter-power-estimates.test.ts
 │   ├── matter.test.ts
 │   ├── official-gates.test.ts
+│   ├── partner-accounts.test.ts
+│   ├── partner-client.test.ts
+│   ├── partner-entrypoint.test.ts
+│   ├── partner-estimated-energy.test.ts
+│   ├── partner-hap.test.ts
+│   ├── partner-matter.test.ts
+│   ├── partner-migration-lifecycle.test.ts
+│   ├── partner-migration.test.ts
+│   ├── partner-runtime-validation.test.ts
+│   ├── partner-runtime.test.ts
+│   ├── partner-ui-server.test.ts
 │   ├── pi-snapshot-fixture.test.ts
 │   ├── pi-verify-script.test.ts
 │   ├── platform-accessory.test.ts
@@ -221,28 +278,14 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── session-diagnostics.test.ts
 │   ├── session-store.test.ts
 │   ├── ui
-│   │   ├── accessibility.spec.ts
-│   │   ├── appearance.spec.ts
-│   │   ├── auth-races.spec.ts
-│   │   ├── beta-features.spec.ts
-│   │   ├── catalog-services.spec.ts
-│   │   ├── device-features.spec.ts
-│   │   ├── device-personalization.spec.ts
-│   │   ├── device-settings.spec.ts
-│   │   ├── diagnostics-transitions.spec.ts
+│   │   ├── account-layout.spec.ts
+│   │   ├── devices.spec.ts
 │   │   ├── host-fixture.ts
-│   │   ├── login-ui.spec.ts
-│   │   ├── navigation-workflow.spec.ts
-│   │   └── power-specs.spec.ts
-│   ├── ui-auth-redaction-server.test.ts
-│   ├── ui-controller.test.ts
-│   ├── ui-diagnostics-server.test.ts
-│   ├── ui-features-server.test.ts
-│   ├── ui-live-diagnostics-server.test.ts
-│   ├── ui-login-server.test.ts
-│   ├── ui-power-specs-server.test.ts
-│   ├── ui-scope-server.test.ts
-│   └── ui-server-source.test.ts
+│   │   ├── partner.spec.ts
+│   │   ├── sensitive-forms.spec.ts
+│   │   ├── state-refresh.spec.ts
+│   │   └── workspace-navigation.spec.ts
+│   └── ui-controller.test.ts
 ├── tools
 │   ├── automation
 │   │   ├── alpha-loopback-adapter
@@ -271,10 +314,12 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── release
 │   │   ├── channel.mjs
 │   │   ├── host-matrix-smoke.mjs
-│   │   └── verify-host-matrix.mjs
+│   │   ├── verify-host-matrix.mjs
+│   │   └── verify-local-package.mjs
 │   └── ui
 │       ├── build.mjs
 │       └── preview.mjs
+├── tsconfig.build.json
 ├── tsconfig.json
 └── vitest.config.ts
 ```

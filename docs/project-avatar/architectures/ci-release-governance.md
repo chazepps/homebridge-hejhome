@@ -14,4 +14,4 @@ The security workflow also audits the complete dependency tree, including develo
 
 ## Release
 
-Matching `v*` tags start validated Trusted Publishing after supported-Node verification. `tools/release/channel.mjs` rejects version/tag/lockfile/channel mismatches. Beta prereleases use only `beta`; `latest` remains unchanged. Preparation does not push tags or publish.
+Matching `v*` tags start validated Trusted Publishing after supported-Node verification. `tools/release/channel.mjs` rejects version/tag/lockfile/channel mismatches. Numbered alpha releases use the npm `alpha` tag, numbered beta releases use `beta`, and stable versions use `latest`. Preparation does not push tags or publish.

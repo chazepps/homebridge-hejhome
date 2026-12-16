@@ -6,7 +6,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const pluginDirectory = path.join(root, 'test/plugins');
 
 const links = new Map([
-  ['homebridge-hejhome', root],
+  ['@chazepps/homebridge-hejhome', root],
   ['homebridge-config-ui-x', path.join(root, 'node_modules/homebridge-config-ui-x')],
 ]);
 
@@ -18,6 +18,7 @@ for (const [name, target] of links) {
   }
 
   const linkPath = path.join(pluginDirectory, name);
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
   if (fs.existsSync(linkPath)) {
     const stat = fs.lstatSync(linkPath);
     if (stat.isSymbolicLink()) {

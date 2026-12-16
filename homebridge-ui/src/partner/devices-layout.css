@@ -1,0 +1,249 @@
+#studio .devices .dp-tools {
+  margin: 0 0 14px;
+  gap: 8px;
+}
+
+#studio .devices .dp-grid {
+  gap: 0;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+#studio .devices .dp-card {
+  min-height: 54px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+#studio .devices .dp-card + .dp-card {
+  position: relative;
+}
+
+#studio .devices .dp-card + .dp-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 12px auto 60px;
+  border-top: 1px solid var(--device-divider);
+  pointer-events: none;
+}
+
+#studio .devices .dp-card:first-child {
+  border-radius: 12px 12px 0 0;
+}
+
+#studio .devices .dp-card:last-child {
+  border-radius: 0 0 12px 12px;
+}
+
+#studio .devices .dp-card:only-child {
+  border-radius: 12px;
+}
+
+#studio .devices .dp-card:is(:hover, :focus-visible) {
+  background: var(--device-row-focus);
+}
+
+#studio .devices .dp-cardtext {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px 7px;
+}
+
+#studio .devices .dp-cardtext strong {
+  line-height: 1.35;
+}
+
+#studio .devices .dp-cardtext :is(.dp-online, small) {
+  font-size: 12px;
+}
+
+#studio .devices .dp-detailhead {
+  padding: 12px 14px;
+  margin: 5px 0 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+#studio .devices .dp-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  margin-top: 4px;
+}
+
+#studio .devices .dp-observations dl {
+  border: 0;
+  margin: 0;
+}
+
+#studio .devices .dp-observations dl > div {
+  align-items: start;
+  padding: 9px 0;
+}
+
+#studio .devices .dp-observations dt {
+  font-weight: 550;
+  color: var(--text);
+}
+
+#studio .devices .dp-observations :is(time, dd small) {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+#studio .devices .dp-observations dd span {
+  display: block;
+}
+
+#studio .devices .dp-detailhead > div {
+  min-width: 0;
+}
+
+#studio .devices .dp-control-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 240px);
+  gap: 6px 16px;
+  align-items: center;
+  min-height: 49px;
+  margin: 0;
+  padding: 5px 0;
+}
+
+#studio .devices .dp-control-group > p {
+  padding: 8px 0 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#studio .devices .dp-segment {
+  justify-self: end;
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+#studio .devices .dp-segment button {
+  min-width: 56px;
+  min-height: 36px;
+  padding: 3px 9px;
+  border-radius: 0;
+}
+
+#studio .devices .dp-segment button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+#studio .devices .dp-segment button:last-child {
+  margin-inline-start: -1px;
+  border-radius: 0 8px 8px 0;
+}
+
+#studio .devices .dp-segment button[aria-pressed='true'] {
+  position: relative;
+}
+
+#studio .devices .dp-control-row input {
+  width: min(100%, 210px);
+  justify-self: end;
+  min-height: 38px;
+  padding: 5px 9px;
+}
+
+#studio .devices .field select {
+  min-height: 38px;
+}
+
+
+#studio .devices .dp-advanced > .primary {
+  margin-block: 8px 0;
+}
+
+@media (max-width: 420px) {
+  #studio .devices .dp-detailhead {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  #studio .devices .dp-detailhead > .dp-icon {
+    display: none;
+  }
+
+  #studio .devices .dp-control-row {
+    grid-template-columns: minmax(0, 1fr) minmax(112px, 1fr);
+    gap: 8px;
+  }
+}
+
+
+#studio .devices {
+  --device-divider: rgb(128 128 128 / 18%);
+}
+
+@supports (color: color-mix(in srgb, black 9%, transparent)) {
+  #studio .devices {
+    --device-divider: color-mix(in srgb, var(--text) 9%, transparent);
+  }
+}
+
+#studio .dp-detail .dp-detailhead {
+  margin-bottom: 0;
+}
+
+#studio .dp-detail .dp-detail-options > details {
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+
+#studio .dp-detail :is(.dp-control-row, .dp-control-group, .dp-advanced),
+#studio .dp-detail .dp-observations dl > div {
+  position: relative;
+  border: 0;
+}
+
+#studio .dp-detail :is(
+  .dp-detail-options > details + details,
+  .dp-control-row + .dp-control-row,
+  .dp-control-row + .dp-advanced:not(:empty),
+  .dp-control-group + .dp-control-group,
+  .dp-observations dl > div + div
+)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  inset-inline: 8px;
+  border-top: 1px solid var(--device-divider);
+  pointer-events: none;
+}
+
+#studio .dp-detail .dp-detail-options > details + details::before {
+  inset-inline: 0;
+}
+
+#studio .dp-detail :is(.dp-control-row, .dp-observations dl > div) {
+  padding-inline: 8px;
+}
+
+@media (forced-colors: active) {
+  #studio .devices {
+    --device-divider: GrayText;
+  }
+}
+
+@media (pointer: coarse) {
+  #studio :is(.dp-segment button, .dp-control-row input, .devices .field select) {
+    min-height: 44px;
+  }
+}
+
+#studio .devices .dp-control-row :is(select, input) {
+  width: min(100%, 210px);
+  justify-self: end;
+}

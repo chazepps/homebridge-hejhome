@@ -1,0 +1,58 @@
+/* Hejhome brand green from the GOQUAL wordmark. */
+#studio {
+  --brand: #00a872;
+  --brand-ink: #141414;
+  --canvas: #fff;
+  --surface: #fff;
+  --surface-raised: #ededed;
+  --text: #212121;
+  --muted: #585858;
+  --line: #d8d8d8;
+  --accent: #006a48;
+  --focus: #007c55;
+  --sel: #ededed;
+  --device-tile: #e5e5e5;
+  --device-row-focus: #f4f4f4;
+  --workspace-rail: #f6f6f6;
+  --workspace-brand-note: #626262;
+  --workspace-menu: #e9e9e9;
+  --workspace-selected-icon-ink: #00543b;
+  --workspace-selected-icon: #d2d2d2;
+  --workspace-search: #ececec;
+  --workspace-hover: #efefef;
+  --warn: #8a4606;
+  --tint: #fdf4e8;
+  --light-icon: #825413;
+  --light-tile: #fbefcf;
+  --destructive: #943d35;
+  --destructive-ink: #fff;
+  color-scheme: light;
+}
+
+#studio[data-theme='dark'] {
+  --canvas: #202020;
+  --surface: #292929;
+  --surface-raised: #363636;
+  --text: #e9e9e9;
+  --muted: #b2b2b2;
+  --line: #454545;
+  --accent: #51cf9f;
+  --focus: #67d6aa;
+  --sel: #383838;
+  --device-tile: #303030;
+  --device-row-focus: #1b1b1b;
+  --workspace-rail: #282828;
+  --workspace-brand-note: #a7a7a7;
+  --workspace-menu: #383838;
+  --workspace-selected-icon: #202020;
+  --workspace-selected-icon-ink: var(--accent);
+  --workspace-search: #343434;
+  --workspace-hover: #303030;
+  --warn: #f3bd82;
+  --tint: #392d21;
+  --light-icon: #f3ce87;
+  --light-tile: #3b3322;
+  --destructive: #f49c94;
+  --destructive-ink: #381410;
+  color-scheme: dark;
+}

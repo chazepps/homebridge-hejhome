@@ -17,8 +17,8 @@ afterEach(async () => {
 async function fixture(adaptiveLighting = false, cachedAdaptive = false) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'hej-beta-test-'));
   const host = new HomebridgeAPI();
-  const listeners = new Map<string, () => void>();
-  const api = { hap: host.hap, platformAccessory: host.platformAccessory, on: (e: string, fn: () => void) => listeners.set(e, fn),
+  const listeners = new Map<string, () => Promise<unknown> | void>();
+  const api = { hap: host.hap, platformAccessory: host.platformAccessory, on: (e: string, fn: () => Promise<unknown> | void) => listeners.set(e, fn),
     user: { storagePath: () => dir }, updatePlatformAccessories: vi.fn() } as unknown as API;
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } as unknown as Logging;
   const platform = new HejhomePlatform(log, { platform: 'Hejhome', features: { adaptiveLighting } }, api);
@@ -36,10 +36,13 @@ async function fixture(adaptiveLighting = false, cachedAdaptive = false) {
   const internal = platform as unknown as { client: typeof client; createAccessoryHandler(a: PlatformAccessory, d: HejDevice): void };
   internal.client = client;
   internal.createAccessoryHandler(accessory, device);
+  let shutdownTask: Promise<unknown> | undefined;
+  const shutdown = () => shutdownTask ??= Promise.resolve(listeners.get('shutdown')?.());
   cleanup.push(async () => {
-    listeners.get('shutdown')?.(); await new Promise((r) => setTimeout(r, 30)); await fs.rm(dir, { recursive: true, force: true });
+    await shutdown();
+    await fs.rm(dir, { recursive: true, force: true });
   });
-  return { platform, api, accessory, client, shutdown: () => listeners.get('shutdown')?.() };
+  return { platform, api, accessory, client, shutdown };
 }
 
 describe('shared HAP/Matter runtime', () => {
@@ -62,7 +65,7 @@ describe('shared HAP/Matter runtime', () => {
   });
   test('a shutdown rejects queued controls instead of issuing more cloud commands', async () => {
     const { platform, client, shutdown } = await fixture();
-    shutdown();
+    await shutdown();
     await expect(platform.controlDevice('w1', { power: false }, 'matter')).rejects.toThrow('not ready');
     expect(client.controlDevice).not.toHaveBeenCalled();
   });

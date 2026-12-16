@@ -35,6 +35,9 @@ const main = await import('../../node_modules/homebridge-config-ui-x/dist/main.j
 const ui = await main.app;
 const ipcService = ui.get(main.HomebridgeIpcService);
 
+const hostPackage = JSON.parse(await fs.promises.readFile(path.join(root, 'node_modules/homebridge/package.json'), 'utf8'));
+ipcService.setHomebridgeVersion(hostPackage.version, path.join(root, 'node_modules/homebridge'));
+
 startHomebridge();
 
 process.on('SIGINT', () => shutdown(130));
