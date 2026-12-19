@@ -52,7 +52,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
     this.runtime = new PartnerRuntime(storage, {
       onChange: () => this.schedule(),
       authorize: (account, deviceId, origin) => this.isCurrent(account, deviceId, origin),
-      onError: () => this.log.warn('Could not persist Partner runtime state.'),
+      onError: error => this.log.warn(error.message),
     });
     this.server = createPartnerUiRpcServer(storage, this.runtime);
     if (api.matter) {

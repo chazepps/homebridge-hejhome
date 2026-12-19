@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -181,6 +181,38 @@ describe('PartnerRuntime', () => {
     expect(cached.accounts[0].status).toBe('stopped');
     expect(cached.accounts[0].devices[0].available).toBe(false);
     expect(cached.accounts[0].devices[0].reported).toEqual(reported(false));
+  });
+  it('refreshes only the affected inventory after repeated device 404s and persists the ordered control trace', async () => {
+    a.controlDevice.mockRejectedValueOnce(new PartnerApiError(404, 'DEVICE_NOT_FOUND'))
+      .mockRejectedValueOnce(new PartnerApiError(404, 'DEVICE_NOT_FOUND'));
+    const folder = path.join(dir, 'hejhome/v4/diagnostics');
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, '2000-01-01.jsonl'), '{}');
+    const discoveryCalls = a.listDevices.mock.calls.length;
+    const otherCalls = b.listDevices.mock.calls.length;
+    const run = () => runtime.control('A', 'same', [{ onOff: { on: true } }]);
+    await expect(run()).rejects.toMatchObject({ status: 404 });
+    await vi.waitFor(() => expect(a.listDevices.mock.calls.length).toBeGreaterThan(discoveryCalls));
+    await runtime.refresh('A', true);
+    const refreshedCalls = a.listDevices.mock.calls.length;
+    await expect(run()).rejects.toMatchObject({ status: 404 });
+    expect(await run()).toEqual({ outcome: 'confirmed' });
+    expect(a.listDevices).toHaveBeenCalledTimes(refreshedCalls);
+    expect(b.listDevices).toHaveBeenCalledTimes(otherCalls);
+    expect(a.controlDevice).toHaveBeenCalledTimes(3);
+    await runtime.stop();
+    const day = new Date().toISOString().slice(0, 10) + '.jsonl';
+    const journal = await readFile(path.join(folder, day), 'utf8');
+    const events = journal.trim().split('\n').map(line => JSON.parse(line));
+    const result = events.find(e => e.outcome === 'confirmed');
+    expect(events.filter(e => e.trace === result.trace).map(e => e.event))
+      .toEqual(['control-request', 'control-response', 'control-readback', 'control-result']);
+    expect(events.filter(e => e.event === 'inventory-refresh').map(e => e.outcome)).toEqual(['requested', 'completed']);
+    expect(journal).not.toContain('secret-A');
+    const restored = new PartnerRuntime(dir);
+    await restored.stop();
+    expect(await readdir(folder)).toEqual([day]);
+    expect(await readFile(path.join(folder, day), 'utf8')).toBe(journal);
   });
   it('accepts repeated Matter off only when the same channel stays off across all readbacks', async () => {
     const off = { instance: '2', onOff: { on: false }, fieldReceivedAt: { on: '2026-11-18T15:29:29.520+09:00' } };
