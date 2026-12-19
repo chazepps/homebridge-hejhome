@@ -1,10 +1,11 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { PartnerConnection } from './accounts.js';
 import { PartnerApiError, PartnerClient, type DeviceFilter } from './client.js';
-import { diagnosticLimit, formatPartnerDiagnostic, type PartnerDiagnostic } from './diagnostics.js';
+import { PartnerDiagnosticJournal } from './diagnostic-journal.js';
+import { diagnosticApiCode, diagnosticLimit, formatPartnerDiagnostic, type PartnerDiagnostic } from './diagnostics.js';
 import { CAPABILITY_TYPES } from './types.js';
 import type { CapabilityCommand, CapabilityDescriptor, CapabilityState, Device, DeviceCommandRequest, DeviceStateResponse, Space } from './types.js';
 import { leaves, record, validateCommand, validateControl } from './runtime-validation.js';
@@ -59,6 +60,7 @@ interface Account {
   orders: Map<string, number>;
   sequence: number;
   inventoryAt: number;
+  nextMissingDeviceRefresh?: number;
   capabilities: Map<string, { descriptors: CapabilityDescriptor[]; expiresAt: number }>;
   failures: number;
   blockedUntil: number;
@@ -246,10 +248,27 @@ function safeCachedAccount(value: unknown): value is RuntimeAccountSnapshot {
       && Array.isArray(d.descriptors) && Array.isArray(d.reported) && Array.isArray(d.spaceIds));
 }
 
+function diagnosticDevice(connectionId: string, deviceId: string) {
+  return createHash('sha256').update(JSON.stringify([connectionId, deviceId])).digest('hex').slice(0, 16);
+}
+
+function reportSummary(states: CapabilityState[]) {
+  return states.map(state => ({
+    type: stateType(state),
+    instance: state.instance,
+    readStatus: state.readStatus,
+    reportedAt: state.reportedAt,
+    receivedAt: state.receivedAt,
+    fieldReceivedAt: state.onOff ? timestamp(state, 'on', 'received') : undefined,
+    on: state.onOff?.on,
+  }));
+}
+
 export class PartnerRuntime {
   private readonly accounts = new Map<string, Account>();
   private readonly snapshotFile: string;
   private readonly restored: Promise<RuntimeAccountSnapshot[]>;
+  private readonly journal: PartnerDiagnosticJournal;
   private readonly diagnostics: PartnerDiagnostic[] = [];
   private sequence = 0;
   private save: Promise<void> = Promise.resolve();
@@ -257,6 +276,8 @@ export class PartnerRuntime {
 
   constructor(storagePath: string, private readonly options: Options = {}) {
     this.snapshotFile = path.join(storagePath, 'hejhome', 'v4', 'runtime.json');
+    this.journal = new PartnerDiagnosticJournal(path.join(path.dirname(this.snapshotFile), 'diagnostics'), options.onError);
+    this.journal.prune();
     this.restored = readFile(this.snapshotFile, 'utf8').then(raw => {
       const cache: unknown = JSON.parse(raw);
       if (!record(cache) || cache.version !== 1 || !Array.isArray(cache.accounts)) {
@@ -312,6 +333,7 @@ export class PartnerRuntime {
       const clientOptions = {
         signal: controller.signal,
         onDiagnostic: (event: PartnerDiagnostic) => {
+          this.journal.record({ ...event, event: 'api', startedAt: event.at });
           this.diagnostics.push(event);
           if (this.diagnostics.length > diagnosticLimit) {
             this.diagnostics.shift();
@@ -593,6 +615,10 @@ export class PartnerRuntime {
     account.orders.set(device.device.id, seq);
     const previous = device.lastKnownReported ?? device.reported.filter(s => !s.readStatus);
     device.reported = mergeReport(previous, row?.reported ?? []);
+    if (row && JSON.stringify(previous.filter(s => s.onOff)) !== JSON.stringify(device.reported.filter(s => s.onOff))) {
+      this.journal.record({ event: 'power-report', device: diagnosticDevice(account.config.id, device.device.id),
+        sequence: seq, reports: reportSummary(device.reported.filter(s => s.onOff)) });
+    }
     device.lastKnownReported = rememberReported(previous, device.reported);
     device.available = !device.capabilityRefreshFailed && !!row && !device.reported.some(s => s.onlineStatus?.online === false);
     device.lastPollAt = new Date().toISOString();
@@ -608,6 +634,24 @@ export class PartnerRuntime {
       throw new Error('Partners device is unavailable.');
     }
     return device;
+  }
+
+  private refreshMissingDevice(account: Account, deviceId: string, error: unknown) {
+    if (!(error instanceof PartnerApiError) || error.status !== 404 || !this.active(account)
+      || (account.nextMissingDeviceRefresh ?? 0) > Date.now()) {
+      return;
+    }
+    // A scene may target several channels on a missing device. Bound discovery to one run per account.
+    account.nextMissingDeviceRefresh = Date.now() + 30_000;
+    const device = diagnosticDevice(account.config.id, deviceId);
+    this.journal.record({ event: 'inventory-refresh', device, outcome: 'requested', status: 404 });
+    void this.refresh(account.config.id, true).then(() => {
+      if (this.active(account)) {
+        this.journal.record({ event: 'inventory-refresh', device,
+          outcome: account.view.inventoryComplete ? 'completed' : 'incomplete',
+          listed: account.view.devices.some(row => row.device.id === deviceId) });
+      }
+    }).catch(() => this.journal.record({ event: 'inventory-refresh', device, outcome: 'failed' }));
   }
 
   async withDevice<T>(connectionId: string, deviceId: string, task: (client: PartnerClient, device: RuntimeDevice) => Promise<T>,
@@ -628,6 +672,9 @@ export class PartnerRuntime {
       } catch (error) {
         if (error instanceof PartnerApiError && [401, 403, 429].includes(error.status)) {
           this.failure(account, error);
+        }
+        if (error instanceof PartnerApiError && error.code === 'DEVICE_NOT_FOUND') {
+          this.refreshMissingDevice(account, deviceId, error);
         }
         throw error;
       } finally {
@@ -655,55 +702,81 @@ export class PartnerRuntime {
       }
       const baseline = d.reported;
       const readable = validateControl(d.device, d.descriptors, desired);
-      const sentAt = Date.now();
-      const result = await this.dispatch(() => client.controlDevice(deviceId, { desired }));
-      if (result.outcome === 'unknown' || !readable.length) {
+      const trace = randomUUID();
+      const device = diagnosticDevice(connectionId, deviceId);
+      const log = (event: object) => this.journal.record({ trace, device, ...event });
+      const finish = (result: PartnerCommandResult) => {
+        log({ event: 'control-result', outcome: result.outcome });
         return result;
-      }
-      const power = origin === 'matter' && desired.length === 1 && readable.length === 1 && desired[0]?.onOff
-        ? desired[0] : undefined;
-      const initial = power && matchingPowerTime(baseline, power);
-      let unchanged = Number.isFinite(initial);
-      // Leave time for the device to report after 202. Never resend the POST.
-      const waits = power ? [600, 1100] : [0, 450, 1100];
-      for (const [index, wait] of waits.entries()) {
-        if (!this.active(account) || account.blockedUntil > Date.now()) {
-          break;
+      };
+      log({ event: 'control-request', origin, desired: desired.map(command => ({
+        instance: command.instance, types: Object.keys(command).filter(key => key !== 'instance'), on: command.onOff?.on,
+      })) });
+      try {
+        const sentAt = Date.now();
+        const result = await this.dispatch(() => client.controlDevice(deviceId, { desired }));
+        log({ event: 'control-response', outcome: result.outcome });
+        if (result.outcome === 'unknown' || !readable.length) {
+          return finish(result);
         }
-        if (wait) {
-          await delay(wait, undefined, { signal: account.controller.signal });
-        }
-        if (!this.active(account) || account.blockedUntil > Date.now()) {
-          break;
-        }
-        const seq = ++account.sequence;
-        let row: DeviceStateResponse;
-        try {
-          row = await client.getDeviceState(deviceId);
-        } catch (error) {
-          if (error instanceof PartnerApiError && [401, 403, 429].includes(error.status)) {
-            this.failure(account, error);
+        const power = origin === 'matter' && desired.length === 1 && readable.length === 1 && desired[0]?.onOff
+          ? desired[0] : undefined;
+        const initial = power && matchingPowerTime(baseline, power);
+        let unchanged = Number.isFinite(initial);
+        // Leave time for the device to report after 202. Never resend the POST.
+        const waits = power ? [600, 1100] : [0, 450, 1100];
+        for (const [index, wait] of waits.entries()) {
+          if (!this.active(account) || account.blockedUntil > Date.now()) {
+            break;
           }
-          break;
-        }
-        const current = account.view.devices.find(device => device.device.id === deviceId);
-        if (!current || !this.active(account)) {
-          break;
-        }
-        this.apply(account, current, row, seq);
-        this.changed();
-        if (power && unchanged) {
-          unchanged = current.available && matchingPowerTime(row.reported, power) === initial
-            && matchingPowerTime(current.reported, power) === initial;
-          if (unchanged && index === waits.length - 1) {
-            return { outcome: 'already-matched' };
+          if (wait) {
+            await delay(wait, undefined, { signal: account.controller.signal });
+          }
+          if (!this.active(account) || account.blockedUntil > Date.now()) {
+            break;
+          }
+          const seq = ++account.sequence;
+          let row: DeviceStateResponse;
+          try {
+            row = await client.getDeviceState(deviceId);
+          } catch (error) {
+            log({ event: 'control-readback', sequence: seq,
+              status: error instanceof PartnerApiError ? error.status : undefined,
+              apiCode: error instanceof PartnerApiError ? diagnosticApiCode(error.code) : undefined, outcome: 'error' });
+            this.refreshMissingDevice(account, deviceId, error);
+            if (error instanceof PartnerApiError && [401, 403, 429].includes(error.status)) {
+              this.failure(account, error);
+            }
+            break;
+          }
+          const current = account.view.devices.find(device => device.device.id === deviceId);
+          if (!current || !this.active(account)) {
+            break;
+          }
+          log({ event: 'control-readback', sequence: seq, ignored: (account.orders.get(deviceId) ?? -1) > seq,
+            reports: reportSummary(row.reported.filter(state => readable.some(command =>
+              command.instance === state.instance && Object.hasOwn(command, stateType(state) ?? '')))) });
+          this.apply(account, current, row, seq);
+          this.changed();
+          if (power && unchanged) {
+            unchanged = current.available && matchingPowerTime(row.reported, power) === initial
+              && matchingPowerTime(current.reported, power) === initial;
+            if (unchanged && index === waits.length - 1) {
+              return finish({ outcome: 'already-matched' });
+            }
+          }
+          if (current.available && matches(readable, current.reported, baseline, sentAt)) {
+            return finish({ outcome: 'confirmed' });
           }
         }
-        if (current.available && matches(readable, current.reported, baseline, sentAt)) {
-          return { outcome: 'confirmed' };
-        }
+        return finish({ outcome: 'unconfirmed' });
+      } catch (error) {
+        log({ event: 'control-result', outcome: 'error',
+          status: error instanceof PartnerApiError ? error.status : undefined,
+          apiCode: error instanceof PartnerApiError ? diagnosticApiCode(error.code) : undefined });
+        this.refreshMissingDevice(account, deviceId, error);
+        throw error;
       }
-      return { outcome: 'unconfirmed' };
     }, origin);
   }
 
@@ -776,5 +849,6 @@ export class PartnerRuntime {
       this.changed();
     }
     await this.save;
+    await this.journal.flush();
   }
 }

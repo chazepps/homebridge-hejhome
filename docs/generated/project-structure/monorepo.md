@@ -168,6 +168,7 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   ├── partner
 │   │   ├── accounts.ts
 │   │   ├── client.ts
+│   │   ├── diagnostic-journal.ts
 │   │   ├── diagnostics.ts
 │   │   ├── estimated-energy.ts
 │   │   ├── hap.ts
