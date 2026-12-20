@@ -230,7 +230,54 @@ describe('PartnerRuntime', () => {
     a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [] })
       .mockResolvedValueOnce(row);
     expect(await send()).toEqual({ outcome: 'unconfirmed' });
+  }, 8000);
+  it('confirms fresh Matter brightness with unchanged online power and journals both brightness values', async () => {
+    const previous = '2026-01-01T00:00:00Z';
+    const online = { onlineStatus: { online: true } };
+    const on = { onOff: { on: true }, receivedAt: previous };
+    const dim = (percent: number, receivedAt = previous) => ({ brightness: { percent }, receivedAt });
+    a.listDeviceCapabilities.mockResolvedValueOnce([
+      { type: 'onOff', access: 'READ_WRITE', writableFields: ['on'] },
+      { type: 'brightness', access: 'READ_WRITE', writableFields: ['percent'] },
+    ]);
+    a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [online, on, dim(15)] }]);
+    await runtime.refresh('A', true);
+    const fresh = new Date().toISOString();
+    a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [online, on, dim(15)] })
+      .mockResolvedValueOnce({ deviceId: 'same', reported: [online, on, dim(40, fresh)] })
+      .mockResolvedValueOnce({ deviceId: 'same', reported: [online, on, dim(40, fresh)] });
+    expect(await runtime.control('A', 'same', [{ brightness: { percent: 40 } }, { onOff: { on: true } }], 'matter'))
+      .toEqual({ outcome: 'confirmed' });
+    expect(a.controlDevice).toHaveBeenCalledTimes(1);
+    expect(a.getDeviceState).toHaveBeenCalledTimes(3);
+    for (let i = 0; i < 3; i++) {
+      a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [online, on, dim(55, new Date().toISOString())] });
+    }
+    expect(await runtime.control('A', 'same', [{ brightness: { percent: 60 } }, { onOff: { on: true } }], 'matter'))
+      .toEqual({ outcome: 'unconfirmed' });
+    await runtime.stop();
+    const day = new Date().toISOString().slice(0, 10) + '.jsonl';
+    const journal = await readFile(path.join(dir, 'hejhome/v4/diagnostics', day), 'utf8');
+    const events = journal.trim().split('\n').map(line => JSON.parse(line));
+    expect(events.find(e => e.event === 'control-request').desired[0].brightnessPercent).toBe(40);
+    expect(events.filter(e => e.event === 'control-readback').map(e =>
+      e.reports.find((row: { type: string }) => row.type === 'brightness').brightnessPercent)).toEqual([15, 40, 40, 55, 55, 55]);
+  }, 9000);
+
+  it('confirms delayed Matter off on the second read without resending the write', async () => {
+    const on = { onOff: { on: true }, receivedAt: '2026-01-01T00:00:00Z' };
+    a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [on] }]);
+    await runtime.refresh('A');
+    const start = performance.now();
+    a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [on] }).mockImplementationOnce(async () => ({
+      deviceId: 'same',
+      reported: [performance.now() - start >= 2400 ? { onOff: { on: false }, receivedAt: new Date().toISOString() } : on],
+    }));
+    expect(await runtime.control('A', 'same', [{ onOff: { on: false } }], 'matter')).toEqual({ outcome: 'confirmed' });
+    expect(a.controlDevice).toHaveBeenCalledTimes(1);
+    expect(a.getDeviceState).toHaveBeenCalledTimes(2);
   });
+
   it('requires a genuinely new observation when the last report already matched the target', async () => {
     const initial = { onOff: { on: true }, fieldReceivedAt: { on: '2026-01-01T00:00:00Z' } };
     a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [initial] }]);

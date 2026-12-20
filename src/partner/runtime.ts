@@ -259,7 +259,9 @@ function reportSummary(states: CapabilityState[]) {
     readStatus: state.readStatus,
     reportedAt: state.reportedAt,
     receivedAt: state.receivedAt,
-    fieldReceivedAt: state.onOff ? timestamp(state, 'on', 'received') : undefined,
+    fieldReceivedAt: state.onOff ? timestamp(state, 'on', 'received')
+      : state.brightness ? timestamp(state, 'percent', 'received') : undefined,
+    brightnessPercent: state.brightness?.percent,
     on: state.onOff?.on,
   }));
 }
@@ -333,7 +335,7 @@ export class PartnerRuntime {
       const clientOptions = {
         signal: controller.signal,
         onDiagnostic: (event: PartnerDiagnostic) => {
-          this.journal.record({ ...event, event: 'api', startedAt: event.at });
+          this.journal.record({ ...event, event: 'api', startedAt: new Date(Date.parse(event.at) - event.durationMs).toISOString() });
           this.diagnostics.push(event);
           if (this.diagnostics.length > diagnosticLimit) {
             this.diagnostics.shift();
@@ -619,6 +621,11 @@ export class PartnerRuntime {
       this.journal.record({ event: 'power-report', device: diagnosticDevice(account.config.id, device.device.id),
         sequence: seq, reports: reportSummary(device.reported.filter(s => s.onOff)) });
     }
+    const brightness = device.reported.filter(state => state.brightness);
+    if (row && brightness.length && JSON.stringify(previous.filter(state => state.brightness)) !== JSON.stringify(brightness)) {
+      this.journal.record({ event: 'brightness-report', device: diagnosticDevice(account.config.id, device.device.id),
+        sequence: seq, reports: reportSummary(brightness) });
+    }
     device.lastKnownReported = rememberReported(previous, device.reported);
     device.available = !device.capabilityRefreshFailed && !!row && !device.reported.some(s => s.onlineStatus?.online === false);
     device.lastPollAt = new Date().toISOString();
@@ -711,6 +718,7 @@ export class PartnerRuntime {
       };
       log({ event: 'control-request', origin, desired: desired.map(command => ({
         instance: command.instance, types: Object.keys(command).filter(key => key !== 'instance'), on: command.onOff?.on,
+        brightnessPercent: command.brightness?.percent,
       })) });
       try {
         const sentAt = Date.now();
@@ -719,12 +727,16 @@ export class PartnerRuntime {
         if (result.outcome === 'unknown' || !readable.length) {
           return finish(result);
         }
-        const power = origin === 'matter' && desired.length === 1 && readable.length === 1 && desired[0]?.onOff
-          ? desired[0] : undefined;
+        const matter = origin === 'matter';
+        const powerOnly = matter && desired.length === 1 && readable.length === 1 && !!desired[0]?.onOff;
+        const brightnessAndPower = matter && desired.length === 2 && readable.length === 2
+          && desired.some(command => command.brightness) && desired.some(command => command.onOff);
+        const power = powerOnly || brightnessAndPower ? readable.find(command => command.onOff) : undefined;
+        const brightness = brightnessAndPower ? readable.filter(command => command.brightness) : [];
         const initial = power && matchingPowerTime(baseline, power);
         let unchanged = Number.isFinite(initial);
         // Leave time for the device to report after 202. Never resend the POST.
-        const waits = power ? [600, 1100] : [0, 450, 1100];
+        const waits = powerOnly ? [600, 2100] : brightnessAndPower ? [500, 1100, 1100] : [0, 450, 1100];
         for (const [index, wait] of waits.entries()) {
           if (!this.active(account) || account.blockedUntil > Date.now()) {
             break;
@@ -762,7 +774,13 @@ export class PartnerRuntime {
             unchanged = current.available && matchingPowerTime(row.reported, power) === initial
               && matchingPowerTime(current.reported, power) === initial;
             if (unchanged && index === waits.length - 1) {
-              return finish({ outcome: 'already-matched' });
+              if (powerOnly) {
+                return finish({ outcome: 'already-matched' });
+              }
+              // A brightness update need not cause a lamp that was already on to report power again.
+              if (matches(brightness, current.reported, baseline, sentAt)) {
+                return finish({ outcome: 'confirmed' });
+              }
             }
           }
           if (current.available && matches(readable, current.reported, baseline, sentAt)) {
