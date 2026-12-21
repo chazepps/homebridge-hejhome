@@ -197,7 +197,14 @@ function matchingPowerTime(states: CapabilityState[], target: CapabilityCommand)
     || !states.some(s => !s.readStatus && s.onlineStatus?.online === true)) {
     return undefined;
   }
-  return timestamp(power, 'on', 'received');
+  for (const clock of ['received', 'reported'] as const) {
+    const time = timestamp(power, 'on', clock);
+    if (Number.isFinite(time)) {
+      // Preserve the source so a received timestamp is never compared with a reported timestamp.
+      return `${clock}:${time}`;
+    }
+  }
+  return undefined;
 }
 
 // A query returning the previously cached target is not evidence of a new device report.
@@ -734,7 +741,7 @@ export class PartnerRuntime {
         const power = powerOnly || brightnessAndPower ? readable.find(command => command.onOff) : undefined;
         const brightness = brightnessAndPower ? readable.filter(command => command.brightness) : [];
         const initial = power && matchingPowerTime(baseline, power);
-        let unchanged = Number.isFinite(initial);
+        let unchanged = initial !== undefined;
         // Leave time for the device to report after 202. Never resend the POST.
         const waits = powerOnly ? [600, 2100] : brightnessAndPower ? [500, 1100, 1100] : [0, 450, 1100];
         for (const [index, wait] of waits.entries()) {
@@ -765,13 +772,14 @@ export class PartnerRuntime {
           if (!current || !this.active(account)) {
             break;
           }
-          log({ event: 'control-readback', sequence: seq, ignored: (account.orders.get(deviceId) ?? -1) > seq,
+          const ignored = (account.orders.get(deviceId) ?? -1) > seq;
+          log({ event: 'control-readback', sequence: seq, ignored,
             reports: reportSummary(row.reported.filter(state => readable.some(command =>
               command.instance === state.instance && Object.hasOwn(command, stateType(state) ?? '')))) });
           this.apply(account, current, row, seq);
           this.changed();
           if (power && unchanged) {
-            unchanged = current.available && matchingPowerTime(row.reported, power) === initial
+            unchanged = !ignored && current.available && matchingPowerTime(row.reported, power) === initial
               && matchingPowerTime(current.reported, power) === initial;
             if (unchanged && index === waits.length - 1) {
               if (powerOnly) {
