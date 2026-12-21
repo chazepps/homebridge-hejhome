@@ -214,8 +214,11 @@ describe('PartnerRuntime', () => {
     expect(await readdir(folder)).toEqual([day]);
     expect(await readFile(path.join(folder, day), 'utf8')).toBe(journal);
   });
-  it('accepts repeated Matter off only when the same channel stays off across all readbacks', async () => {
-    const off = { instance: '2', onOff: { on: false }, fieldReceivedAt: { on: '2026-11-18T15:29:29.520+09:00' } };
+  it.each([
+    { fieldReceivedAt: { on: '2026-11-18T15:29:29.520+09:00' } },
+    { reportedAt: '2026-12-21T16:43:50.725+09:00' },
+  ])('accepts repeated Matter off with %j only when the same channel stays off across all readbacks', async clock => {
+    const off = { instance: '2', onOff: { on: false }, ...clock };
     const row = { deviceId: 'same', reported: [off, { onlineStatus: { online: true } }] };
     a.listDeviceCapabilities.mockResolvedValueOnce([{ type: 'onOff', instance: '2', access: 'READ_WRITE', writableFields: ['on'] }]);
     a.listDeviceStates.mockResolvedValueOnce([row]);
@@ -231,6 +234,17 @@ describe('PartnerRuntime', () => {
       .mockResolvedValueOnce(row);
     expect(await send()).toEqual({ outcome: 'unconfirmed' });
   }, 8000);
+  it('rejects a reported-only power transition when the old timestamp has not advanced', async () => {
+    const reportedAt = '2026-12-21T16:43:50.725+09:00';
+    const online = { onlineStatus: { online: true } };
+    const on = { onOff: { on: true }, reportedAt };
+    const off = { onOff: { on: false }, reportedAt };
+    a.listDeviceStates.mockResolvedValueOnce([{ deviceId: 'same', reported: [online, on] }]);
+    await runtime.refresh('A', true);
+    a.getDeviceState.mockResolvedValueOnce({ deviceId: 'same', reported: [online, off] })
+      .mockResolvedValueOnce({ deviceId: 'same', reported: [online, off] });
+    expect(await runtime.control('A', 'same', [{ onOff: { on: false } }], 'matter')).toEqual({ outcome: 'unconfirmed' });
+  });
   it('confirms fresh Matter brightness with unchanged online power and journals both brightness values', async () => {
     const previous = '2026-01-01T00:00:00Z';
     const online = { onlineStatus: { online: true } };
