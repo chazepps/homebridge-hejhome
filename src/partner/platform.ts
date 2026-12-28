@@ -379,7 +379,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
       });
       const shape = JSON.stringify([name, row.descriptors, hapPrefs, owner.scopeAtPublication]);
       const changed = !currentOwner || accessory.context.partnerShape !== shape || !this.handlers.has(uuid);
-      handler.update(row.device, row.descriptors, row.reported, reachable, hapPrefs);
+      const reconfigured = handler.update(row.device, row.descriptors, row.reported, reachable, hapPrefs, row.lastKnownReported);
       accessory.context.partner = owner;
       accessory.context.partnerShape = shape;
       accessory.displayName = name;
@@ -398,7 +398,7 @@ export class PartnerPlatform implements DynamicPlatformPlugin {
           }
           throw error;
         }
-      } else if (changed) {
+      } else if (changed || reconfigured) {
         this.api.updatePlatformAccessories([accessory]);
       }
       this.hapAccessories.set(uuid, accessory);

@@ -43,6 +43,53 @@ describe('Partner HAP capability bridge', () => {
     expect(io.control).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps each strip outlet usable without treating a shared meter as a port load', async () => {
+    const { accessory, adapter, io } = host();
+    const old = accessory.addService(hap.Service.Outlet, 'Old port', 'power2');
+    // A restored v3 outlet can already have this characteristic without a v4 layout.
+    old.getCharacteristic(hap.Characteristic.OutletInUse).updateValue(false);
+    const ports = ['1', '2', '3', '4'];
+    adapter.update(
+      device,
+      [...ports.map(instance => ({ ...on, instance })), { type: 'energyMeter', access: 'READ' }],
+      [...ports.map(instance => ({ instance, onOff: { on: instance !== '4' } })), { energyMeter: { powerWatts: 12 } }],
+      true,
+      { role: 'outlet' },
+    );
+    const outlets = ports.map(port => accessory.getServiceById(hap.Service.Outlet, 'power' + port)!);
+    expect(outlets[1]).toBe(old);
+    expect(outlets.map(s => s.testCharacteristic(hap.Characteristic.OutletInUse))).toEqual([false, false, false, false]);
+    const powers = outlets.map(s => s.getCharacteristic(hap.Characteristic.On));
+    expect(await Promise.all(powers.map(p => p.handleGetRequest()))).toEqual([true, true, true, false]);
+    await powers[1]!.handleSetRequest(false);
+    expect(io.control).toHaveBeenCalledWith([{ instance: '2', onOff: { on: false } }]);
+    adapter.unavailable();
+    await expect(powers[1]!.handleGetRequest()).rejects.toBe(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+    await expect(powers[1]!.handleSetRequest(true)).rejects.toBe(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+  });
+
+  it('adds load indication only when that port first reports watts, even with unchanged capabilities', async () => {
+    const { accessory, adapter } = host();
+    const caps = ['1', '2'].flatMap(instance => [
+      { ...on, instance }, { type: 'energyMeter', access: 'READ', instance },
+    ]);
+    const report = [
+      { instance: '1', onOff: { on: true } }, { instance: '2', onOff: { on: true } },
+      { instance: '1', energyMeter: { powerWatts: 2 } },
+    ];
+    adapter.update(device, caps, [...report, { instance: '2', energyMeter: { voltageVolts: 220 } }], true);
+    const first = accessory.getServiceById(hap.Service.Outlet, 'power1')!;
+    const second = accessory.getServiceById(hap.Service.Outlet, 'power2')!;
+    expect(await first.getCharacteristic(hap.Characteristic.OutletInUse).handleGetRequest()).toBe(true);
+    expect(second.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(false);
+    adapter.update(device, caps, [...report, { instance: '2', readStatus: 'UNAVAILABLE', energyMeter: { powerWatts: 5 } }], true);
+    expect(second.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(false);
+    adapter.update(device, caps, [...report, { instance: '2', energyMeter: { powerWatts: 0 } }], true);
+    expect(accessory.getServiceById(hap.Service.Outlet, 'power2')).toBe(second);
+    expect(second.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(true);
+    expect(await second.getCharacteristic(hap.Characteristic.OutletInUse).handleGetRequest()).toBe(false);
+  });
+
   it('distinguishes confirmed zero from unreported energy and offline cache', async () => {
     const { accessory, adapter } = host();
     const caps = [on, { type: 'energyMeter', access: 'READ' }];

@@ -80,7 +80,7 @@ async function fixture(existingDir?: string) {
     callbacks.get('didFinishLaunching')!();
     await settle();
   };
-  return { dir, settings, platform, store, callbacks, writes, registered, removed, matterRemoved, log, settle, launch };
+  return { dir, settings, platform, store, callbacks, writes, registered, updated: api.updatePlatformAccessories, removed, matterRemoved, log, settle, launch };
 }
 
 function restoreSwitch(platform: PartnerPlatform, id: string, name = 'Switch') {
@@ -112,6 +112,38 @@ async function addCompetingConnection(test: Awaited<ReturnType<typeof fixture>>,
 }
 
 describe('host publication during v3 migration', () => {
+  it('saves a newly observed outlet meter once and never uses its previous watts as a live reading', async () => {
+    const test = await fixture();
+    const row = cloud.accounts[0]!.devices[0]!;
+    row.descriptors.push({ type: 'energyMeter', access: 'READ' });
+    await test.launch();
+    const published = test.registered.mock.calls[0]![2][0] as hap.Accessory & Pick<PlatformAccessory, 'context'>;
+    const outlet = published.getService(hap.Service.Outlet)!;
+    expect(outlet.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(false);
+    row.reported.push({ energyMeter: { powerWatts: 5 } });
+    cloud.notify();
+    await test.settle();
+    expect(test.updated).toHaveBeenCalledWith([published]);
+    expect(outlet.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(true);
+    row.lastKnownReported = row.reported;
+    row.reported = [{ onOff: { on: true } }];
+    cloud.notify();
+    await test.settle();
+    expect(test.updated).toHaveBeenCalledTimes(1);
+    await test.callbacks.get('shutdown')?.();
+    const reboot = await fixture(test.dir);
+    cloud.accounts[0]!.devices = [row];
+    const copy = Object.assign(hap.Accessory.deserialize(hap.Accessory.serialize(published)), {
+      context: structuredClone(published.context),
+    });
+    reboot.platform.configureAccessory(copy as unknown as PlatformAccessory);
+    await reboot.launch();
+    const restored = copy.getService(hap.Service.Outlet)!;
+    expect(restored.testCharacteristic(hap.Characteristic.OutletInUse)).toBe(true);
+    await expect(restored.getCharacteristic(hap.Characteristic.OutletInUse).handleGetRequest()).rejects.toBe(hap.HAPStatus.SERVICE_COMMUNICATION_FAILURE);
+    expect(await restored.getCharacteristic(hap.Characteristic.On).handleGetRequest()).toBe(true);
+  });
+
   it('preserves an unbound cached HAP accessory but rejects old values and writes, then adopts the original UUID explicitly', async () => {
     const test = await fixture();
     const cache = new hap.Accessory('Legacy', hap.uuid.generate('old-id'));
