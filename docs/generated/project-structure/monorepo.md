@@ -307,6 +307,10 @@ Generated from the current repository tree. Generated project-structure snapshot
 │   │   └── validate-doc-harness.mjs
 │   ├── homebridge
 │   │   ├── additive-matter-parts-runtime.mjs
+│   │   ├── cron-parser-compat
+│   │   │   ├── date.js
+│   │   │   ├── index.js
+│   │   │   └── package.json
 │   │   ├── dev-ui-logging.mjs
 │   │   ├── patch-additive-matter-parts.mjs
 │   │   ├── prepare-dev-plugins.mjs

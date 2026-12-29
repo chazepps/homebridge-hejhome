@@ -12,6 +12,8 @@ Dependency review and CodeQL run separately with read-only source access except 
 
 The security workflow also audits the complete dependency tree, including development tools, and fails on moderate or higher advisories. It runs for pull requests, configured branch pushes, and the weekly schedule. The minimatch overrides are limited to nodemon and typescript-eslint's parser dependency until those tools adopt the patched major; they do not alter production dependencies.
 
+The development UI uses patched Axios and node-forge versions and shares its `@fastify/static` version with the NestJS adapter. Its `node-schedule` 2.1.2 still imports the v4 date path and expects a recurrence flag. [The local adapter](../../../tools/homebridge/cron-parser-compat/index.js) delegates parsing to cron-parser v5. Remove it and the matching override when the scheduler supports the patched parser directly. Check UI startup, recurring jobs and cancellation with `tests/homebridge-dev-ui.test.ts`.
+
 ## Release
 
 Matching `v*` tags start validated Trusted Publishing after supported-Node verification. `tools/release/channel.mjs` rejects version/tag/lockfile/channel mismatches. Numbered alpha releases use the npm `alpha` tag, numbered beta releases use `beta`, and stable versions use `latest`. Preparation does not push tags or publish.

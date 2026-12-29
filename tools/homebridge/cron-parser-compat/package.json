@@ -1,0 +1,13 @@
+{
+  "name": "@chazepps/node-schedule-cron-compat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./lib/date": "./date.js"
+  },
+  "dependencies": {
+    "cron-parser-v5": "npm:cron-parser@5.12.1"
+  }
+}
