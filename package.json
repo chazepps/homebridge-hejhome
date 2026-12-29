@@ -123,6 +123,12 @@
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.8"
     },
+    "ffmpeg-for-homebridge@2.2.2": {
+      "tar": "^8.0.2"
+    },
+    "homebridge": {
+      "semver@7.8.5": "^7.8.6"
+    },
     "homebridge-config-ui-x": {
       "axios": "^1.23.0",
       "node-forge": "^1.5.0",

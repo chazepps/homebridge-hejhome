@@ -14,6 +14,8 @@ The security workflow also audits the complete dependency tree, including develo
 
 The development UI uses patched Axios and node-forge versions and shares its `@fastify/static` version with the NestJS adapter. Its `node-schedule` 2.1.2 still imports the v4 date path and expects a recurrence flag. [The local adapter](../../../tools/homebridge/cron-parser-compat/index.js) delegates parsing to cron-parser v5. Remove it and the matching override when the scheduler supports the patched parser directly. Check UI startup, recurring jobs and cancellation with `tests/homebridge-dev-ui.test.ts`.
 
+The matrix installs each host without the lockfile. Version-specific overrides keep Homebridge 2.4.0 on patched semver and the UI's ffmpeg-for-homebridge 2.2.2 installer on patched tar. Check the host installation log as well as the initial `npm ci` audit.
+
 ## Release
 
 Matching `v*` tags start validated Trusted Publishing after supported-Node verification. `tools/release/channel.mjs` rejects version/tag/lockfile/channel mismatches. Numbered alpha releases use the npm `alpha` tag, numbered beta releases use `beta`, and stable versions use `latest`. Preparation does not push tags or publish.
