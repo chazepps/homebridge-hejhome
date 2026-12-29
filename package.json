@@ -131,7 +131,7 @@
     },
     "homebridge-config-ui-x": {
       "axios": "^1.23.0",
-      "node-forge": "^1.5.0",
+      "node-forge": "1.6.0",
       "node-schedule@2.1.2": {
         "cron-parser": "$cron-parser"
       }
