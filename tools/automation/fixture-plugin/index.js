@@ -183,8 +183,8 @@ class AutomationFixture {
       this.persist();
       this.publish(device);
       this.send(response, 200, { ok: true });
-    } catch (error) {
-      this.send(response, 500, { error: String(error) });
+    } catch {
+      this.send(response, 500, { error: 'fixture request failed' });
     }
   }
 

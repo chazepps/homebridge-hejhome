@@ -1,8 +1,27 @@
+import { Readable } from 'node:stream';
 import { describe, expect, test, vi } from 'vitest';
+import registerFixture from '../tools/automation/fixture-plugin/index.js';
 import type { HejhomePlatform } from '../src/platform.js';
 import { HejhomePlatformAccessory } from '../src/platformAccessory.js';
 import type { HejDevice } from '../src/types.js';
 import { HomebridgeAPI } from '../node_modules/homebridge/dist/api.js';
+
+test('the loopback fixture keeps internal failures out of HTTP responses', async () => {
+  const registerPlatform = vi.fn();
+  registerFixture({ registerPlatform });
+  const Fixture = registerPlatform.mock.calls[0]![2];
+  const fixture = new Fixture({}, {}, { on: vi.fn() });
+  const request = Object.assign(Readable.from(['{"id":"fan"}']), { method: 'POST', url: '/device' });
+  const response = { writeHead: vi.fn(), end: vi.fn() };
+  fixture.persist = () => {
+    throw new Error('private fixture path');
+  };
+  await fixture.handle(request, response);
+  expect(response.writeHead.mock.calls[0]![0]).toBe(500);
+  const body = JSON.parse(response.end.mock.calls[0]![0]);
+  expect(body.error).toBeTruthy();
+  expect(body.error).not.toContain('private fixture path');
+});
 
 function produce(device: HejDevice, reachable = true) {
   const host = new HomebridgeAPI();

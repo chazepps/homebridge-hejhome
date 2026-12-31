@@ -148,6 +148,30 @@ test('auto-off accepts only whole seconds, stays stable on wheel, and checks the
   await expect(device).toBeFocused();
 });
 
+test('advanced controls keep nested HSV fields together and send only configured values', async ({ page }) => {
+  await page.evaluate(installUiHost, {});
+  await page.evaluate(() => {
+    window.__partnerFixture.state.runtime.accounts[0]!.devices[0]!.descriptors.push({
+      type: 'startUpLight', access: 'READ_WRITE', writableFields: ['behavior', 'light.mode', 'light.hsv', 'vendor.extra'],
+    });
+  });
+  await page.setContent(fragment);
+  await page.getByRole('button', { name: /거실 플러그/ }).click();
+  await page.getByText('기기 제어', { exact: true }).click();
+  const light = page.getByRole('group', { name: '조명 시작 상태' });
+  await expect(light.getByRole('textbox')).toHaveCount(3);
+  await light.getByRole('combobox', { name: '동작' }).selectOption('CUSTOM');
+  await light.getByRole('combobox', { name: '색상 모드' }).selectOption('HSV');
+  await light.getByRole('textbox', { name: '색상', exact: true }).fill('0');
+  await light.getByRole('textbox', { name: '채도' }).fill('45');
+  await light.getByRole('textbox', { name: '명도' }).fill('80');
+  await page.getByRole('button', { name: '제어 요청' }).click();
+  const sent = await page.evaluate(() => window.__partnerFixture.calls.filter(c => c.route === '/partner/control'));
+  expect(sent.map(c => c.body.desired)).toEqual([[
+    { startUpLight: { behavior: 'CUSTOM', light: { mode: 'HSV', hsv: { hue: 0, saturation: 45, value: 80 } } } },
+  ]]);
+});
+
 test('collapsed device sections share a row height and their dividers touch adjacent rows', async ({ page }) => {
   await openInventory(page);
   await page.getByRole('button', { name: /거실 플러그/ }).click();
