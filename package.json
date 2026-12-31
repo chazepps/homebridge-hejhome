@@ -1,7 +1,7 @@
 {
   "name": "@chazepps/homebridge-hejhome",
   "displayName": "Hejhome",
-  "version": "4.0.4",
+  "version": "4.0.5",
   "private": false,
   "description": "Connect Hejhome devices to Apple Home and Matter through the Hejhome Partners Open API.",
   "author": {
@@ -119,12 +119,15 @@
     "vitest": "^5.0.0"
   },
   "overrides": {
-    "@fastify/static": "11.0.0",
+    "@fastify/static": {
+      ".": "11.0.0",
+      "glob": "^15.0.14"
+    },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.31"
     },
     "ffmpeg-for-homebridge@2.2.2": {
-      "tar": "^8.0.2"
+      "tar": "^8.2.3"
     },
     "homebridge": {
       "semver@7.8.5": "^7.8.6"
@@ -134,10 +137,11 @@
       "node-forge": "1.6.0",
       "node-schedule@2.1.2": {
         "cron-parser": "$cron-parser"
-      }
+      },
+      "tar": "^8.2.3"
     },
     "nodemon": {
-      "minimatch": "^11.0.8"
+      "minimatch": "^11.0.31"
     }
   },
   "publishConfig": {
