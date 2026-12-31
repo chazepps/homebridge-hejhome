@@ -6,7 +6,7 @@
 
 Use Hejhome lights, switches, plugs and sensors in Apple Home, Siri and home automations. A Matter-enabled Homebridge can also expose supported devices to other Matter controllers.
 
-**The current stable release is `4.0.4`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Release notes](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.4) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
+**The current stable release is `4.0.5`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Release notes](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.5) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
 
 ## Device support and limitations
 
@@ -24,13 +24,13 @@ Door locks report their lock state. Device settings offer access logs, alarms an
 
 ## Install and connect your first account
 
-Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
+Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you use Homebridge 2.6.0 on Node.js 22.x, install **22.20.0 or later**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
 
 1. **Get a key.** Apply for an organization in the Partners portal. Once approved, create an application, link the Hejhome account that owns the devices, and issue an API key. The portal displays the full key once. [Portal guide](https://partners-help.goqual.com/guide.html) · [Key issuance](https://partners-help.goqual.com/guide.html#key)
-2. **Install v4.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. Install or update to `4.0.4`. For installations managed with global npm, run the following command.
+2. **Install v4.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. Install or update to `4.0.5`. For installations managed with global npm, run the following command.
 
    ```sh
-   npm install -g @chazepps/homebridge-hejhome@4.0.4
+   npm install -g @chazepps/homebridge-hejhome@4.0.5
    ```
 
 3. **Link the account.** Open **Accounts → Add account** in plugin settings, enter a display name and API key, then choose **Verify key**. Check the account and select **Connect account**. Restart Homebridge when prompted after first registering the platform.
@@ -48,6 +48,7 @@ To roll back, install the recorded v3 version and restore the copy saved before 
 
 - **Apple Home takes time to show a physical change.** The API returns the most recent device report. The plugin polls every **60 seconds** by default. Set the default under **Settings**, or override it per account, from **15 to 3,600 seconds**. A short-lived sensor event between two polls can be missed.
 - **Power reads 0 W or is missing.** Zero is a reported measurement. Missing fields stay empty. For a single-load device without a meter, enter rated active and standby power to estimate energy use. The panel labels cumulative estimates separately from measured values.
+- **A power strip has no `Outlet In Use` field.** In the Homebridge Accessories tab, `On` shows and controls each outlet’s power state. The plugin adds `Outlet In Use` only after that outlet reports watts. A shared meter for the whole strip cannot tell which outlets are in use.
 - **The account cannot connect.** For `401`, check that the key is valid. For `403`, check home ownership and your application’s IP allowlist. If you configured an allowlist, include the public egress IP used by Homebridge. For persistent `429` responses, increase the polling interval. [Partners FAQ](https://partners-help.goqual.com/)
 
 When reporting a device, include the **model number, plugin version, whether the device was discovered, and the action you tried**. Remove API keys, door PINs, account IDs and device IDs from public posts and logs. [Share migration feedback in issue #84](https://github.com/chazepps/homebridge-hejhome/issues/84) · [Report a bug](https://github.com/chazepps/homebridge-hejhome/issues/new/choose)

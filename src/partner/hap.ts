@@ -287,7 +287,7 @@ function irFacets(caps: Descriptor[], prefs: PartnerHapPreferences): Facet[] {
     }],
   }));
 }
-function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences): Facet[] {
+function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences, wattMeters?: ReadonlySet<string | undefined>): Facet[] {
   const result = [...caps.flatMap((d) => sensorFacets(d, caps)), ...irFacets(caps, prefs)];
   for (const d of caps) {
     if (!readable(d) || device.connection === 'IR') {
@@ -373,14 +373,11 @@ function facets(device: Device, caps: Descriptor[], prefs: PartnerHapPreferences
         }),
       );
     }
-    if (type === 'Outlet') {
-      bindings.push({
-        type: 'OutletInUse',
-        get: (read) => {
-          const w = meter ? scalarNumber(read(meter, 'powerWatts')) : undefined;
-          return w === undefined ? undefined : w > 0;
-        },
-      });
+    if (type === 'Outlet' && meter && wattMeters?.has(d.instance)) {
+      bindings.push(binding(meter, 'OutletInUse', 'powerWatts', value => {
+        const watts = scalarNumber(value);
+        return watts === undefined ? undefined : watts > 0;
+      }));
     }
     result.push({
       type,
@@ -396,6 +393,7 @@ export function supportsPartnerHap(device: Device, caps: Descriptor[], preferenc
 
 export class PartnerHapAccessory {
   private reported: CapabilityState[] = [];
+  private readonly wattMeters = new Set<string | undefined>();
   private available = false;
   private managed = new Set<Service>();
   private attached = new Map<Characteristic, Binding>();
@@ -499,16 +497,25 @@ export class PartnerHapAccessory {
     reported: CapabilityState[],
     available: boolean,
     preferences: PartnerHapPreferences = {},
+    lastKnownReported: CapabilityState[] = reported,
   ) {
     this.reported = reported;
     this.available = available && !reported.some((s) => s.instance === undefined && s.onlineStatus?.online === false);
-    const signature = JSON.stringify([device, caps, preferences]);
-    if (signature !== this.signature) {
+    // OutletInUse is optional. Remember which ports support watts, never the load value.
+    for (const state of lastKnownReported) {
+      if (state.readStatus === undefined && scalarNumber(state.energyMeter?.powerWatts) !== undefined) {
+        this.wattMeters.add(state.instance);
+      }
+    }
+    const signature = JSON.stringify([device, caps, preferences, [...this.wattMeters]]);
+    const changed = signature !== this.signature;
+    if (changed) {
       this.configure(device, caps, preferences);
       this.signature = signature;
     }
     this.observeAdaptive();
     this.publish();
+    return changed;
   }
   private observeAdaptive() {
     const c = this.adaptiveService?.getCharacteristic(this.hap.Characteristic.ColorTemperature);
@@ -549,7 +556,7 @@ export class PartnerHapAccessory {
     const prev = this.attached;
     this.attached = new Map();
     let adaptive: Service | undefined;
-    for (const facet of facets(device, caps, preferences)) {
+    for (const facet of facets(device, caps, preferences, this.wattMeters)) {
       const ctor = this.hap.Service[facet.type] as HService;
       const name = facet.suffix ? title + ' ' + facet.suffix : title;
       const existing = this.accessory.services.find(
@@ -592,7 +599,9 @@ export class PartnerHapAccessory {
       const prior = layout[serviceId(service)] ?? [];
       nextLayout[serviceId(service)] = service.characteristics.filter((c) => this.attached.has(c)).map((c) => c.UUID);
       for (const characteristic of [...service.characteristics]) {
-        if ((prev.has(characteristic) || prior.includes(characteristic.UUID)) && !this.attached.has(characteristic)) {
+        // v3 outlets can predate partnerHapLayout and still carry a load characteristic.
+        const outletLoad = facet.type === 'Outlet' && characteristic.UUID === C.OutletInUse.UUID;
+        if ((outletLoad || prev.has(characteristic) || prior.includes(characteristic.UUID)) && !this.attached.has(characteristic)) {
           characteristic.removeOnGet().removeOnSet();
           service.removeCharacteristic(characteristic);
         }
@@ -648,6 +657,7 @@ export class PartnerHapAccessory {
       c.removeOnGet().removeOnSet();
     }
     this.attached.clear();
+    this.wattMeters.clear();
     this.signature = '';
   }
 }

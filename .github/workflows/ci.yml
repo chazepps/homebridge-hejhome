@@ -22,11 +22,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version:
-          - 22.13.0
-          - 24.x
-          - 26.x
+        node-version: [24.x, 26.x]
         homebridge-channel: ['2.4.0', latest, beta]
+        include:
+          # Keep the plugin floor on the older host. Homebridge 2.6 requires Node 22.20+.
+          - node-version: '22.13.0'
+            homebridge-channel: '2.4.0'
+          - node-version: '22.20.0'
+            homebridge-channel: latest
+          - node-version: '22.20.0'
+            homebridge-channel: beta
 
     steps:
       - name: Checkout
@@ -42,7 +47,7 @@ jobs:
         run: npm ci
 
       - name: Install host under test
-        run: npm install --no-save --package-lock=false "homebridge@$HOST_CHANNEL"
+        run: npm install --no-save --engine-strict "homebridge@$HOST_CHANNEL"
         env:
           HOST_CHANNEL: ${{ matrix.homebridge-channel }}
 
