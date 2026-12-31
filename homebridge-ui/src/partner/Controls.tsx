@@ -100,23 +100,33 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 function at(value: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((v, k) => (object(v) ? v[k] : undefined), value);
+  return path.split('.').reduce<unknown>((v, k) => (object(v) && Object.hasOwn(v, k) ? v[k] : undefined), value);
 }
 function allowedFields(d: CapabilityDescriptor) {
   const fields = Object.hasOwn(controlFieldRules, d.type) ? Object.keys(controlFieldRules[d.type]!) : [];
   return fields.filter((field) => isPartnerFieldWritable(d, field));
 }
-function put(target: Record<string, unknown>, path: string, value: unknown) {
-  const keys = path.split('.');
-  let node = target;
-  keys.forEach((k, i) => {
-    if (i === keys.length - 1) {
-      node[k] = value;
-    } else {
-      const child = node[k];
-      node = object(child) ? child : (node[k] = {});
+type ControlField = [string, string | number | boolean];
+
+// Group allowed paths before construction so no write follows an inherited property.
+function controlBody(fields: ControlField[]): Record<string, unknown> {
+  const entries: [string, unknown][] = [];
+  const groups = new Map<string, ControlField[]>();
+  for (const [path, value] of fields) {
+    const dot = path.indexOf('.');
+    if (dot < 0) {
+      entries.push([path, value]);
+      continue;
     }
-  });
+    const parent = path.slice(0, dot);
+    const children = groups.get(parent) ?? [];
+    children.push([path.slice(dot + 1), value]);
+    groups.set(parent, children);
+  }
+  for (const [parent, children] of groups) {
+    entries.push([parent, controlBody(children)]);
+  }
+  return Object.fromEntries(entries);
 }
 function reportFor(d: CapabilityDescriptor, device: RuntimeDevice) {
   return device.reported.find((r) => r.instance === d.instance && capabilityValue(r, d.type) !== undefined);
@@ -229,26 +239,23 @@ export function Controls({ accountId, device, busy, write, run }: Props) {
   }
   const send = async () => {
     const entries = advanced.flatMap((d) => {
-      const values: Record<string, unknown> = {};
-      let any = false;
+      const fields: ControlField[] = [];
       for (const field of allowedFields(d)) {
         const v = draft[fieldKey(d, field)];
         if (v === undefined || !v.length) {
           continue;
         }
 
-        put(
-          values,
+        fields.push([
           field,
           field === 'on' || field === 'visual'
             ? v === 'true'
             : controlFieldRules[d.type]?.[field]?.type === 'string'
               ? v
               : Number(v),
-        );
-        any = true;
+        ]);
       }
-      return any ? [{ ...(d.instance !== undefined && { instance: d.instance }), [d.type]: values }] : [];
+      return fields.length ? [{ ...(d.instance !== undefined && { instance: d.instance }), [d.type]: controlBody(fields) }] : [];
     });
     if (!entries.length) {
       return;
