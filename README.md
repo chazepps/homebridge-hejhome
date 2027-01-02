@@ -1,12 +1,12 @@
 **한국어** · [English](README.en.md)
 
-<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="240" alt="헤이홈"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/homebridge-plugins/homebridge-hejhome/main/branding/logo.png" width="240" alt="헤이홈"></p>
 
 # Homebridge 헤이홈
 
 헤이홈의 조명·스위치·플러그·센서를 Apple 홈에서 사용하고 Siri와 홈 자동화에 연결하는 플러그인입니다. Matter를 활성화한 Homebridge에서는 지원 기기를 다른 Matter 컨트롤러에도 연결할 수 있습니다.
 
-**최신 정식 버전은 `4.0.5`입니다.** v4는 헤이홈 파트너스 Open API를 사용합니다. 각 사용자가 자신의 헤이홈 계정을 파트너스에 연결하고 API 키를 발급받아야 합니다. **3.x를 사용 중이라면 업데이트 전에 아래 지원 범위와 이전 절차를 확인하세요.** [정식 릴리스](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.5) · [npm 패키지](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
+**최신 정식 버전은 `4.0.5`입니다.** v4는 헤이홈 파트너스 Open API를 사용합니다. 각 사용자가 자신의 헤이홈 계정을 파트너스에 연결하고 API 키를 발급받아야 합니다. **3.x를 사용 중이라면 업데이트 전에 아래 지원 범위와 이전 절차를 확인하세요.** [정식 릴리스](https://github.com/homebridge-plugins/homebridge-hejhome/releases/tag/v4.0.5) · [npm 패키지](https://www.npmjs.com/package/@homebridge-plugins/homebridge-hejhome)
 
 ## 지원 기기와 연동 한계
 
@@ -24,13 +24,13 @@
 
 ## 설치하고 첫 계정 연결하기
 
-Homebridge **2.4 이상**과 **Node.js 22.13 이상인 22.x, 24.x 또는 26.x**가 필요합니다. Node.js 22.x에서 Homebridge 2.6.0을 사용하려면 **22.20.0 이상**으로 업데이트하세요. Homebridge 1.x에서 2.x 플러그인을 운영 중이라면 기존 환경의 호환성을 먼저 확인하세요. [v2 사용 안내](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
+Homebridge **2.4 이상**과 **Node.js 22.13 이상인 22.x, 24.x 또는 26.x**가 필요합니다. Node.js 22.x에서 Homebridge 2.6.0을 사용하려면 **22.20.0 이상**으로 업데이트하세요. Homebridge 1.x에서 2.x 플러그인을 운영 중이라면 기존 환경의 호환성을 먼저 확인하세요. [v2 사용 안내](https://github.com/homebridge-plugins/homebridge-hejhome/blob/v2.1.3/README.md)
 
 1. **키를 준비합니다.** 파트너스 포털에서 조직을 신청하고, 승인 후 애플리케이션을 만듭니다. 기기를 소유한 헤이홈 계정을 연결한 뒤 API 키를 발급하세요. 키 원문은 발급할 때 한 번 표시됩니다. [파트너스 가이드](https://partners-help.goqual.com/guide.html) · [키 발급 단계](https://partners-help.goqual.com/guide.html#key)
-2. **정식 버전을 설치합니다.** Homebridge의 **플러그인**에서 `@chazepps/homebridge-hejhome`을 찾습니다. 플러그인을 설치하거나 `4.0.5`로 업데이트합니다. Homebridge 플러그인을 전역 npm으로 관리하는 환경에서는 아래 명령을 사용할 수 있습니다.
+2. **정식 버전을 설치합니다.** Homebridge의 **플러그인**에서 `@homebridge-plugins/homebridge-hejhome`을 찾습니다. 플러그인을 설치하거나 `4.0.5`로 업데이트합니다. Homebridge 플러그인을 전역 npm으로 관리하는 환경에서는 아래 명령을 사용할 수 있습니다.
 
    ```sh
-   npm install -g @chazepps/homebridge-hejhome@4.0.5
+   npm install -g @homebridge-plugins/homebridge-hejhome@4.0.5
    ```
 
 3. **계정을 연결합니다.** 플러그인 설정의 **계정 → 계정 추가**에서 표시 이름과 API 키를 입력합니다. **키 확인** 후 계정이 맞으면 **이 계정 연결**을 누르세요. 처음 플랫폼을 등록한 경우 화면 안내에 따라 Homebridge를 재시작합니다.
@@ -42,7 +42,7 @@ Homebridge **2.4 이상**과 **Node.js 22.13 이상인 22.x, 24.x 또는 26.x**�
 2. v4를 설치하고 기존 기기를 소유한 계정을 연결합니다. 계정의 기기 목록을 확인한 뒤, 사용 가능한 기기의 ID가 기존 기기와 일치하고 소유 계정을 하나로 특정할 수 있으면 기존 HomeKit·Matter 식별자를 자동 승계합니다.
 3. 직접 선택해야 할 기기가 있을 때만 **설정 → 기존 액세서리 이전**이 표시됩니다. 집·방과 실물 기기를 대조한 후 연결하세요. **새 액세서리로 등록**을 선택하면 새 식별자가 생깁니다. Apple 홈의 방 배치·장면·자동화를 확인한 뒤 기존 액세서리를 정리하세요.
 
-이전 환경으로 돌아가려면 기록한 3.x 버전을 다시 설치하고 필요하면 업데이트 전 전체 백업을 복원하세요. 고퀄이 공지한 Square 종료 시각은 **2026년 12월 22일 14시(KST)**입니다. 이전 버전의 클라우드 연동은 Square 서비스 가용성에 따릅니다. [종료 공지](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 사용 안내](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.md)
+이전 환경으로 돌아가려면 기록한 3.x 버전을 다시 설치하고 필요하면 업데이트 전 전체 백업을 복원하세요. 고퀄이 공지한 Square 종료 시각은 **2026년 12월 22일 14시(KST)**입니다. 이전 버전의 클라우드 연동은 Square 서비스 가용성에 따릅니다. [종료 공지](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 사용 안내](https://github.com/homebridge-plugins/homebridge-hejhome/blob/v3.1.1/README.md)
 
 ## 상태 갱신과 문제 해결
 
@@ -51,4 +51,4 @@ Homebridge **2.4 이상**과 **Node.js 22.13 이상인 22.x, 24.x 또는 26.x**�
 - **멀티탭에 `Outlet In Use`가 보이지 않습니다.** Homebridge의 액세서리 탭에서 각 포트의 전원 상태와 제어는 `On`이 담당합니다. `Outlet In Use`는 해당 포트가 전력(W)을 한 번이라도 보고한 경우에만 표시합니다. 멀티탭 전체 전력으로 개별 포트의 사용 여부를 추정하지 않습니다.
 - **계정 연결에 실패합니다.** `401`이면 키가 유효한지, `403`이면 계정의 장소 소유권과 포털의 허용 IP를 확인하세요. 허용 IP를 설정했다면 Homebridge가 인터넷에 접속할 때 사용하는 공인 IP가 필요합니다. `429`는 호출 한도 초과입니다. 반복되면 조회 간격을 늘려 주세요. [파트너스 FAQ](https://partners-help.goqual.com/)
 
-지원 여부나 오류를 공유할 때는 **모델명, 플러그인 버전, 목록에 보이는지, 어떤 조작에서 문제가 생기는지**를 적어 주세요. 공개 글과 로그에서 API 키, 도어락 비밀번호, 계정·기기 ID는 지워 주세요. [전환 경험 공유 · 이슈 #84](https://github.com/chazepps/homebridge-hejhome/issues/84) · [버그 신고](https://github.com/chazepps/homebridge-hejhome/issues/new/choose)
+지원 여부나 오류를 공유할 때는 **모델명, 플러그인 버전, 목록에 보이는지, 어떤 조작에서 문제가 생기는지**를 적어 주세요. 공개 글과 로그에서 API 키, 도어락 비밀번호, 계정·기기 ID는 지워 주세요. [전환 경험 공유 · 이슈 #84](https://github.com/homebridge-plugins/homebridge-hejhome/issues/84) · [버그 신고](https://github.com/homebridge-plugins/homebridge-hejhome/issues/new/choose)

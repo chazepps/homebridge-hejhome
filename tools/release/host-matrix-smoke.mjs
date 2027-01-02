@@ -13,13 +13,13 @@ import { MatterAccessoryCache } from './node_modules/homebridge/dist/matter/acce
 import { AccessoryManager } from './node_modules/homebridge/dist/matter/server/AccessoryManager.js';
 import { StateManager } from './node_modules/homebridge/dist/matter/server/StateManager.js';
 import { BehaviorRegistry, RegistryManager } from './node_modules/homebridge/dist/matter/behaviors/index.js';
-import { PartnerMatterAdapter } from './node_modules/@chazepps/homebridge-hejhome/dist/partner/matter.js';
+import { PartnerMatterAdapter } from './node_modules/@homebridge-plugins/homebridge-hejhome/dist/partner/matter.js';
 
 const phase = Number(process.argv[2]);
 const dataDirectory = process.argv[3];
 assert([0, 1, 2].includes(phase) && dataDirectory, 'Usage: smoke.mjs <0|1|2> <data-directory>');
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const pluginPackage = JSON.parse(await fs.readFile(path.join(currentDir, 'node_modules/@chazepps/homebridge-hejhome/package.json'), 'utf8'));
+const pluginPackage = JSON.parse(await fs.readFile(path.join(currentDir, 'node_modules/@homebridge-plugins/homebridge-hejhome/package.json'), 'utf8'));
 const hostPackage = JSON.parse(await fs.readFile(path.join(currentDir, 'node_modules/homebridge/package.json'), 'utf8'));
 const stateFile = path.join(dataDirectory, 'identity.json');
 const uuid = (value) => createHash('sha256').update(value).digest('hex').slice(0, 32);

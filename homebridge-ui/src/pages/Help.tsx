@@ -31,7 +31,7 @@ type SupportSummary = {
   unsupportedProducts?: { modelName?: string; count?: number }[];
 };
 type SupportStatus = { supportedModels?: SupportModel[]; deviceSummary?: SupportSummary; issueTemplate?: { title: string; body: string } };
-const repository = 'https://github.com/chazepps/homebridge-hejhome';
+const repository = 'https://github.com/homebridge-plugins/homebridge-hejhome';
 const serviceLabels: Record<string, [string, string]> = {
   BatteryService: ['배터리', 'Battery'],
   Camera: ['카메라', 'Camera'],

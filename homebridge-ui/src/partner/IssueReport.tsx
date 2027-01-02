@@ -87,7 +87,7 @@ export function IssueReport({ run, busy }: Actions) {
             }} />
           </label>
           <div className="form-actions">
-            <a className="secondary" href="https://github.com/chazepps/homebridge-hejhome/issues/new" target="_blank" rel="noreferrer">
+            <a className="secondary" href="https://github.com/homebridge-plugins/homebridge-hejhome/issues/new" target="_blank" rel="noreferrer">
               {t('GitHub에서 이슈 열기', 'Open GitHub issue')}
             </a>
             <button type="button" className="primary" disabled={busy} onClick={() => void run(async () => {

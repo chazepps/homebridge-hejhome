@@ -391,7 +391,7 @@ describe.skipIf(hostPackage.version !== '2.4.0')('Homebridge 2.4.0 additive-part
     const disk = new MatterAccessoryCache(restored.storage, 'bridge');
     await disk.load();
     const saved = disk.getCached(uuid)!;
-    expect(saved.plugin).toBe('@chazepps/homebridge-hejhome');
+    expect(saved.plugin).toBe('@homebridge-plugins/homebridge-hejhome');
     expect(saved.platform).toBe('Hejhome');
     expect(saved.parts?.find((part) => part.id === 'power1')?.clusters.onOff?.onOff).toBe(false);
     expect(saved.parts?.find((part) => part.id === 'power6')?.clusters.onOff?.onOff).toBe(false);
