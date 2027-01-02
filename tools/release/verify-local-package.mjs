@@ -18,7 +18,7 @@ try {
   }
   assert.equal(paths.some(entry => /^(dist\/(?:hej\/|matter\/adapter\.js|devices\/|runtime\/|features\.js)|homebridge-ui\/src\/)/.test(entry)), false);
   const prefix = path.join(work, 'node_modules');
-  const installed = path.join(prefix, '@chazepps/homebridge-hejhome');
+  const installed = path.join(prefix, '@homebridge-plugins/homebridge-hejhome');
   await fs.mkdir(installed, { recursive: true });
   execFileSync('tar', ['-xzf', path.join(work, pack.filename), '--strip-components=1', '-C', installed]);
   const metadata = JSON.parse(await fs.readFile(path.join(installed, 'package.json'), 'utf8'));

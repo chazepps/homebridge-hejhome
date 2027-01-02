@@ -18,7 +18,7 @@ const REQUIRED_DEVICE_TYPES = [
 
 const SWITCH_DEVICE_TYPES = ['ZigbeeSwitch1', 'ZigbeeSwitch2'];
 const EXPECTED_LINK_PATH = '/var/lib/homebridge/dev-plugins/homebridge-hejhome';
-const SCOPED_NODE_MODULE_PATH = '/var/lib/homebridge/node_modules/@chazepps/homebridge-hejhome';
+const SCOPED_NODE_MODULE_PATH = '/var/lib/homebridge/node_modules/@homebridge-plugins/homebridge-hejhome';
 const UNSCOPED_NODE_MODULE_PATH = '/var/lib/homebridge/node_modules/homebridge-hejhome';
 
 const REMOTE_NODE_SCRIPT = `PATH=/opt/homebridge/bin:$PATH node --input-type=module <<'NODE'

@@ -1,5 +1,5 @@
 {
-  "name": "@chazepps/homebridge-hejhome",
+  "name": "@homebridge-plugins/homebridge-hejhome",
   "displayName": "Hejhome",
   "version": "4.0.5",
   "private": false,
@@ -16,13 +16,13 @@
     }
   ],
   "license": "ISC",
-  "homepage": "https://github.com/chazepps/homebridge-hejhome#readme",
+  "homepage": "https://github.com/homebridge-plugins/homebridge-hejhome#readme",
   "repository": {
     "type": "git",
-    "url": "https://github.com/chazepps/homebridge-hejhome.git"
+    "url": "https://github.com/homebridge-plugins/homebridge-hejhome.git"
   },
   "bugs": {
-    "url": "https://github.com/chazepps/homebridge-hejhome/issues"
+    "url": "https://github.com/homebridge-plugins/homebridge-hejhome/issues"
   },
   "keywords": [
     "homebridge-plugin",
@@ -47,7 +47,7 @@
       "url": "https://github.com/sponsors/chazepps"
     }
   ],
-  "icon": "https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/icon.png",
+  "icon": "https://raw.githubusercontent.com/homebridge-plugins/homebridge-hejhome/main/branding/icon.png",
   "main": "dist/index.js",
   "type": "module",
   "files": [

@@ -158,7 +158,7 @@ test('cached Matter topology is published offline before slow cloud discovery an
   const launch = internal.initialize();
   try {
     await vi.waitFor(() => expect(mocks.clients[0]?.getFamilies).toHaveBeenCalledOnce());
-    expect(matter.registerPlatformAccessories).toHaveBeenCalledWith('@chazepps/homebridge-hejhome', 'Hejhome', [expect.objectContaining({
+    expect(matter.registerPlatformAccessories).toHaveBeenCalledWith('@homebridge-plugins/homebridge-hejhome', 'Hejhome', [expect.objectContaining({
       UUID: 'hejhome:matter:wall', clusters: expect.objectContaining({ bridgedDeviceBasicInformation: { reachable: false } }),
       parts: [expect.objectContaining({ id: 'power1' }), expect.objectContaining({ id: 'power2' })],
     })]);

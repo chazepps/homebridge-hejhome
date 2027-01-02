@@ -55,7 +55,7 @@ describe('public project surface', () => {
     const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
     const issueTemplateConfig = fs.readFileSync(path.join(root, '.github/ISSUE_TEMPLATE/config.yml'), 'utf8');
 
-    expect(pkg.name).toBe('@chazepps/homebridge-hejhome');
+    expect(pkg.name).toBe('@homebridge-plugins/homebridge-hejhome');
     expect(pkg.displayName).toBe('Hejhome');
     expect(pkg.description).toContain('Hejhome');
     expect(pkg.author).toEqual({
@@ -69,19 +69,19 @@ describe('public project surface', () => {
     });
     expect(pkg.repository).toEqual({
       type: 'git',
-      url: 'https://github.com/chazepps/homebridge-hejhome.git',
+      url: 'https://github.com/homebridge-plugins/homebridge-hejhome.git',
     });
-    expect(pkg.bugs?.url).toBe('https://github.com/chazepps/homebridge-hejhome/issues');
-    expect(pkg.homepage).toBe('https://github.com/chazepps/homebridge-hejhome#readme');
+    expect(pkg.bugs?.url).toBe('https://github.com/homebridge-plugins/homebridge-hejhome/issues');
+    expect(pkg.homepage).toBe('https://github.com/homebridge-plugins/homebridge-hejhome#readme');
     expect(pkg.funding).toContainEqual({
       type: 'github',
       url: 'https://github.com/sponsors/chazepps',
     });
-    expect(pkg.icon).toBe('https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/icon.png');
+    expect(pkg.icon).toBe('https://raw.githubusercontent.com/homebridge-plugins/homebridge-hejhome/main/branding/icon.png');
     expect(pkg.files).toContain('branding');
     expect(fs.existsSync(path.join(root, 'branding/icon.png'))).toBe(true);
     expect(fs.existsSync(path.join(root, 'branding/logo.png'))).toBe(true);
-    expect(readme).toContain('https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png');
+    expect(readme).toContain('https://raw.githubusercontent.com/homebridge-plugins/homebridge-hejhome/main/branding/logo.png');
     expect(readme).toContain('## 3.x에서 업데이트하기');
     expect(readme).toContain('액세서리 캐시');
     expect(readme).toContain('https://partners-help.goqual.com/guide.html#key');

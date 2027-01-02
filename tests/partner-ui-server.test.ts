@@ -196,7 +196,7 @@ test('issue diagnostics match cached models and include only sanitized cloud out
   }));
   await fs.writeFile(path.join(host.storage, 'homebridge.log'), [
     '[Hejhome] Partner platform startup failed.',
-    ...Array.from({ length: 55 }, () => '[Homebridge UI] [@chazepps/homebridge-hejhome] Incoming Request: /partner/state'),
+    ...Array.from({ length: 55 }, () => '[Homebridge UI] [@homebridge-plugins/homebridge-hejhome] Incoming Request: /partner/state'),
     '[Hejhome] Login private@domain.test key=secret-key',
     '[Hejhome] Matter accessory update failed. secret-device',
   ].join('\n'));

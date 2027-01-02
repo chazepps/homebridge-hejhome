@@ -6,7 +6,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const pluginDirectory = path.join(root, 'test/plugins');
 
 const links = new Map([
-  ['@chazepps/homebridge-hejhome', root],
+  ['@homebridge-plugins/homebridge-hejhome', root],
   ['homebridge-config-ui-x', path.join(root, 'node_modules/homebridge-config-ui-x')],
 ]);
 

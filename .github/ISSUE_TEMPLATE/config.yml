@@ -4,5 +4,5 @@ contact_links:
     url: https://discord.gg/kqNCe2D
     about: Ask general Homebridge questions in the Homebridge Discord community.
   - name: Hejhome Plugin README
-    url: https://github.com/chazepps/homebridge-hejhome#readme
+    url: https://github.com/homebridge-plugins/homebridge-hejhome#readme
     about: Read setup, supported devices, and verification guidance before opening a new issue.

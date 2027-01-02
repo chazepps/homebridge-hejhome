@@ -1,12 +1,12 @@
 [한국어](README.md) · **English**
 
-<p align="center"><img src="https://raw.githubusercontent.com/chazepps/homebridge-hejhome/main/branding/logo.png" width="240" alt="Hejhome"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/homebridge-plugins/homebridge-hejhome/main/branding/logo.png" width="240" alt="Hejhome"></p>
 
 # Hejhome for Homebridge
 
 Use Hejhome lights, switches, plugs and sensors in Apple Home, Siri and home automations. A Matter-enabled Homebridge can also expose supported devices to other Matter controllers.
 
-**The current stable release is `4.0.5`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Release notes](https://github.com/chazepps/homebridge-hejhome/releases/tag/v4.0.5) · [npm package](https://www.npmjs.com/package/@chazepps/homebridge-hejhome)
+**The current stable release is `4.0.5`.** It connects through the Hejhome Partners Open API. Each user links their own Hejhome account and obtains an API key from the Partners portal. If you use v3, check your device models and the migration steps before upgrading. [Release notes](https://github.com/homebridge-plugins/homebridge-hejhome/releases/tag/v4.0.5) · [npm package](https://www.npmjs.com/package/@homebridge-plugins/homebridge-hejhome)
 
 ## Device support and limitations
 
@@ -24,13 +24,13 @@ Door locks report their lock state. Device settings offer access logs, alarms an
 
 ## Install and connect your first account
 
-Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you use Homebridge 2.6.0 on Node.js 22.x, install **22.20.0 or later**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/chazepps/homebridge-hejhome/blob/v2.1.3/README.md)
+Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 26.x**. If you use Homebridge 2.6.0 on Node.js 22.x, install **22.20.0 or later**. If you run the v2 plugin on Homebridge 1.x, check host compatibility before upgrading. [v2 guide](https://github.com/homebridge-plugins/homebridge-hejhome/blob/v2.1.3/README.md)
 
 1. **Get a key.** Apply for an organization in the Partners portal. Once approved, create an application, link the Hejhome account that owns the devices, and issue an API key. The portal displays the full key once. [Portal guide](https://partners-help.goqual.com/guide.html) · [Key issuance](https://partners-help.goqual.com/guide.html#key)
-2. **Install v4.** Find `@chazepps/homebridge-hejhome` in Homebridge’s **Plugins** screen. Install or update to `4.0.5`. For installations managed with global npm, run the following command.
+2. **Install v4.** Find `@homebridge-plugins/homebridge-hejhome` in Homebridge’s **Plugins** screen. Install or update to `4.0.5`. For installations managed with global npm, run the following command.
 
    ```sh
-   npm install -g @chazepps/homebridge-hejhome@4.0.5
+   npm install -g @homebridge-plugins/homebridge-hejhome@4.0.5
    ```
 
 3. **Link the account.** Open **Accounts → Add account** in plugin settings, enter a display name and API key, then choose **Verify key**. Check the account and select **Connect account**. Restart Homebridge when prompted after first registering the platform.
@@ -42,7 +42,7 @@ Use **Homebridge 2.4 or later** with **Node.js 22.x from 22.13 onward, 24.x or 2
 2. Install v4 and link the accounts that own your existing devices. Once inventory is complete, the plugin reuses HomeKit and Matter identities for available devices with an exact ID match and a single verified owner.
 3. **Settings → Migrate existing accessories** appears when a device needs a manual choice. Check the home, room and physical device before linking it. **Register as new** creates a new identity. Check room assignments, scenes and automations in Apple Home before removing an old accessory.
 
-To roll back, install the recorded v3 version and restore the copy saved before upgrading if needed. GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Cloud features in older plugin versions depend on Square’s availability. [Service notice](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 guide](https://github.com/chazepps/homebridge-hejhome/blob/v3.1.1/README.en.md)
+To roll back, install the recorded v3 version and restore the copy saved before upgrading if needed. GOQUAL announced that Square will close on **December 22, 2026 at 14:00 KST**. Cloud features in older plugin versions depend on Square’s availability. [Service notice](https://hej.life/board/free/read.html?no=131487&board_no=1) · [v3 guide](https://github.com/homebridge-plugins/homebridge-hejhome/blob/v3.1.1/README.en.md)
 
 ## Updates and troubleshooting
 
@@ -51,4 +51,4 @@ To roll back, install the recorded v3 version and restore the copy saved before 
 - **A power strip has no `Outlet In Use` field.** In the Homebridge Accessories tab, `On` shows and controls each outlet’s power state. The plugin adds `Outlet In Use` only after that outlet reports watts. A shared meter for the whole strip cannot tell which outlets are in use.
 - **The account cannot connect.** For `401`, check that the key is valid. For `403`, check home ownership and your application’s IP allowlist. If you configured an allowlist, include the public egress IP used by Homebridge. For persistent `429` responses, increase the polling interval. [Partners FAQ](https://partners-help.goqual.com/)
 
-When reporting a device, include the **model number, plugin version, whether the device was discovered, and the action you tried**. Remove API keys, door PINs, account IDs and device IDs from public posts and logs. [Share migration feedback in issue #84](https://github.com/chazepps/homebridge-hejhome/issues/84) · [Report a bug](https://github.com/chazepps/homebridge-hejhome/issues/new/choose)
+When reporting a device, include the **model number, plugin version, whether the device was discovered, and the action you tried**. Remove API keys, door PINs, account IDs and device IDs from public posts and logs. [Share migration feedback in issue #84](https://github.com/homebridge-plugins/homebridge-hejhome/issues/84) · [Report a bug](https://github.com/homebridge-plugins/homebridge-hejhome/issues/new/choose)
