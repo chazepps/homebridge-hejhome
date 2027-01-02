@@ -435,10 +435,8 @@ export class PartnerHapAccessory {
       c.setProps(spec.props);
     }
     const writable = !!spec.write;
-    const perms: CharacteristicProps['perms'] = c.props.perms.filter((v) => v !== this.hap.Perms.PAIRED_WRITE);
-    if (writable) {
-      perms.push(this.hap.Perms.PAIRED_WRITE);
-    }
+    const otherPerms = c.props.perms.filter((v) => v !== this.hap.Perms.PAIRED_WRITE);
+    const perms: CharacteristicProps['perms'] = writable ? [...otherPerms, this.hap.Perms.PAIRED_WRITE] : otherPerms;
     c.setProps({ perms })
       .onGet(() => {
         const value = this.available ? spec.get(this.read) : undefined;
